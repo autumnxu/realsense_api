@@ -1,0 +1,6 @@
+//requirements.txt
+python==3.10
+pyrealsense2
+opencv-python
+numpy
+flask
