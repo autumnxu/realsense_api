@@ -136,3 +136,6 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
+
+# 大型文件
+./Intel.RealSense.SDK-WIN10-2.56.5.9235.exe
