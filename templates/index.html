@@ -1,61 +1,122 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+    <html lang="zh-CN">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>RealSense 多相机视频流</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+        <style>
+            body { font-family: 'Inter', sans-serif; }
+            .video-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+                gap: 1.5rem;
+            }
+            .video-card {
+                background-color: #f8fafc; /* Tailwind: bg-slate-50 */
+                border-radius: 0.75rem; /* Tailwind: rounded-xl */
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1); /* Tailwind: shadow-md */
+                overflow: hidden;
+            }
+            .video-card img {
+                width: 100%;
+                height: 240px; /* Fixed height for consistency */
+                object-fit: cover;
+                border-bottom: 1px solid #e2e8f0; /* Tailwind: border-b border-slate-200 */
+            }
+        </style>
+    </head>
+    <body class="bg-gray-100 p-6">
+        <div class="max-w-7xl mx-auto">
+            <h1 class="text-4xl font-extrabold text-gray-800 text-center mb-8">RealSense 多相机视频流与录制</h1>
 
-<head>
-    <!-- Required meta tags -->
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+            <div class="flex justify-center gap-4 mb-8">
+                <button onclick="startAllRecording()" 
+                        class="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow-lg 
+                               transition duration-300 ease-in-out transform hover:-translate-y-1">
+                    开始全部录制
+                </button>
+                <button onclick="stopAllRecording()" 
+                        class="px-8 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg shadow-lg 
+                               transition duration-300 ease-in-out transform hover:-translate-y-1">
+                    停止全部录制
+                </button>
+            </div>
 
-    <!-- Bootstrap CSS -->
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css"
-        integrity="sha384-MCw98/SFnGE8fJT3GXwEOngsV7Zt27NXFoaoApmYm81iuXoPkFOJwJ8ERdknLPMO" crossorigin="anonymous">
+            <p id="message" class="text-center text-green-600 font-medium mb-4"></p>
+            <p id="error" class="text-center text-red-600 font-medium mb-4"></p>
 
-    <title>Live Streaming Demonstration</title>
-</head>
-
-<body>
-    <div class="container">
-        <div class="row">
-            <div class="col-lg-8  offset-lg-2">
-                <h3 class="mt-5">Live Streaming</h3>
-                <button onclick="startRecord()">开始录制</button>
-                <button onclick="stopRecord()">停止录制</button>
-                <p id="text"></p>
-                <br />
-                <img src="{{ url_for('video_feed') }}" width="100%">
+            <div id="videoContainer" class="video-grid">
+                <!-- Video feeds will be dynamically inserted here by JavaScript -->
             </div>
         </div>
-    </div>
-    <script>
-        const textEle = document.getElementById("text")
-        textEle.innerText = "等待开始录制"
-        function startRecord() {
-            // 使用fetch调用startRecord接口,post请求无参
-            fetch('/startRecord', {
-                method: 'POST',
-            }).then(function (response) {
-                response.json().then(function (data) {
-                    console.log(data)
-                })
-            }).catch(function (error) {
-                console.log(error);
-            })
-            textEle.innerText = "正在录制..."
-        }
-        function stopRecord() {
-            // 使用fetch调用stopRecord接口,post请求无参
-            fetch('/stopRecord', {
-                method: 'POST',
-            }).then(function (response) {
-                response.json().then(function (data) {
-                    console.log(data)
-                    textEle.innerText = `录制成功,路径在：${data.data}`
-                })
-            }).catch(function (error) {
-                console.log(error);
-            })
-        }
-    </script>
-</body>
 
-</html>
+        <script>
+            const cameraSerials = {{ camera_serials | safe }}; // Flask 模板语法
+            document.addEventListener('DOMContentLoaded', () => {
+                const videoContainer = document.getElementById('videoContainer');
+                if (cameraSerials.length === 0) {
+                    videoContainer.innerHTML = '<p class="text-center text-gray-600 col-span-full">未检测到任何 RealSense 相机。</p>';
+                } else {
+                    cameraSerials.forEach(sn => {
+                        // Color stream card
+                        videoContainer.innerHTML += `
+                            <div class="video-card">
+                                <h2 class="text-lg font-semibold text-gray-700 p-4">相机 ${sn} - 彩色流</h2>
+                                <img src="/video_feed_color/${sn}" alt="Camera ${sn} Color Stream" class="w-full h-auto">
+                            </div>
+                        `;
+                        // Depth stream card
+                        videoContainer.innerHTML += `
+                            <div class="video-card">
+                                <h2 class="text-lg font-semibold text-gray-700 p-4">相机 ${sn} - 深度流</h2>
+                                <img src="/video_feed_depth/${sn}" alt="Camera ${sn} Depth Stream" class="w-full h-auto">
+                            </div>
+                        `;
+                    });
+                }
+            });
+
+            async function startAllRecording() {
+                document.getElementById('message').innerText = '正在启动所有相机录制...';
+                document.getElementById('error').innerText = '';
+                try {
+                    const response = await fetch('/api/start_all_record', { method: 'POST' });
+                    const data = await response.json();
+                    if (data.code === 200) {
+                        document.getElementById('message').innerText = '所有相机录制已开始！';
+                        console.log('Recording started for all cameras:', data.data);
+                    } else {
+                        document.getElementById('error').innerText = '错误: ' + data.message;
+                    }
+                } catch (err) {
+                    document.getElementById('error').innerText = '网络错误或服务器无响应。';
+                    console.error('Error starting all records:', err);
+                }
+            }
+
+            async function stopAllRecording() {
+                document.getElementById('message').innerText = '正在停止所有相机录制...';
+                document.getElementById('error').innerText = '';
+                try {
+                    const response = await fetch('/api/stop_all_record', { method: 'POST' });
+                    const data = await response.json();
+                    if (data.code === 200) {
+                        let msg = '所有相机录制已停止。';
+                        if (data.data) {
+                            msg += ' 详情请查看控制台日志。'; // 避免在页面上显示过多文件名
+                        }
+                        document.getElementById('message').innerText = msg;
+                        console.log('Recording stopped for all cameras:', data.data);
+                    } else {
+                        document.getElementById('error').innerText = '错误: ' + data.message;
+                    }
+                } catch (err) {
+                    document.getElementById('error').innerText = '网络错误或服务器无响应。';
+                    console.error('Error stopping all records:', err);
+                }
+            }
+        </script>
+    </body>
+    </html>

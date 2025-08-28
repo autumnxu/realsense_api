@@ -1,12 +1,13 @@
 import pyrealsense2 as rs
-import numpy as np
-import cv2
-from threading import Thread
 import time
 import queue
 import os
-from flask import Flask, render_template, Response,jsonify
-import r
+from flask import Flask, render_template, Response, jsonify
+import atexit
+from r import ResponseUtil    # todo r是做什么的
+from d435i import Camera_D435i
+# 全局响应工具实例
+r = ResponseUtil()
 
 def find_camera_devices():
     """
@@ -19,140 +20,123 @@ def find_camera_devices():
         print("没有检测到 RealSense 设备，请检查连接")
         return
     
+    serial_numbers = []
+    print("检测到 RealSense 设备:")
     for i, dev in enumerate(devices):
         name = dev.get_info(rs.camera_info.name)           # 设备名称
         sn = dev.get_info(rs.camera_info.serial_number)    # 序列号
         product_line = dev.get_info(rs.camera_info.product_line)
         print(f"设备 {i}: {name}, SN: {sn}, 产品线: {product_line}")
+        serial_numbers.append(sn)
+    return serial_numbers
 
-
-#find_camera_devices()
-class Camera_D435i():
-
-    def __init__(self, sn: str):
-        # attribute
-        self.sn = sn
-        self.pipeline = rs.pipeline()
-        self.config = rs.config()
-
-        self.frame_queue = queue.Queue(maxsize=10)
-        self.color_flow_thread = Thread(target=self.capture_thread)
-        self.filename = None
-        self.set_default_recording()
-
-
-    def start_flow(self):
-        # start the camera
-        self.config.enable_device(self.sn)
-        self.config.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
-        self.pipeline.start(self.config)
-
-    def capture_thread(self):
-        """RealSense 捕获线程：不断获取帧并放入队列"""
-        frame_queue = self.frame_queue
-        try:
-            while True:
-                # 等待一帧图像
-                frames = self.pipeline.wait_for_frames()
-                # 获取彩色帧
-                color_frame = frames.get_color_frame()
-                if not color_frame:
-                    continue  # 如果没有接收到帧，跳过
-                # 将图像帧转换为 NumPy 数组（OpenCV 格式）
-                color_image = np.asanyarray(color_frame.get_data())
-                ret, buffer = cv2.imencode('.jpg', color_image)
-                frame = buffer.tobytes()
-                frame = (b'--frame\r\n'
-                         b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-                if not frame_queue.full():
-                    # todo: 这里可以按需更改流的格式
-                    frame_queue.put(frame)
-                else:
-                    frame_queue.get()
-                    frame_queue.put(frame)
-                # print(f"the length of frame_queue is {frame_queue.qsize()}")
-                time.sleep(0.001)
-
-                # 使用 OpenCV 显示图像[可选]
-                # cv2.imshow('RealSense color flow', color_image)
-                if self.outVedio_RGB is not None:
-                    if self.record_flag is True:
-                        # print("视频正在录制中···")
-                        self.outVedio_RGB.write(color_image)
-                    else:
-                        # print("视频停止录制")
-                        self.outVedio_RGB.release()
-
-                # 按下 'q' 或 ESC 键退出
-                # key = cv2.waitKey(1)
-                # if key & 0xFF == ord('q') or key == 27:
-                #     print("用户请求退出。")
-                #     break
-
-        except Exception as e:
-            print(f"发生错误: {e}")
-
-        finally:
-            # 清理资源
-            print("停止流并关闭管道...")
-            if self.record_flag is True:
-                self.record_flag = False
-                print("视频停止录制")
-                self.outVedio_RGB.release()
-            self.pipeline.stop()
-            # cv2.destroyAllWindows()
-
-    def set_default_recording(self):
-        self.record_flag = False
-        # self.fourcc = cv2.VideoWriter_fourcc('F', 'L', 'V', '1')
-        self.fourcc = 0x00000002
-        self.outVedio_RGB = None
-
-
-    def start_record(self):
-        fps = 30
-        width = 640
-        height = 480
-        # os.makedirs('./videoStreams', exist_ok=True)
-        self.filename = f'RGB{time.time()}.flv'
-        self.outVedio_RGB = cv2.VideoWriter(f'./static/{self.filename}', self.fourcc, fps, (width, height))
-        self.record_flag = True
-
-    def stop_record(self):
-        self.record_flag = False
 
 if __name__ == '__main__':
 
     app = Flask(__name__)
+
     @app.route('/')
     def index():
-        return render_template('index.html')
+        """渲染主页，动态插入相机序列号列表。"""
+        # 将 Python 列表转换为 JavaScript 数组字符串
+        camera_serials_js = str(serial_numbers).replace("'", '"')
+        return render_template('index.html', camera_serials=camera_serials_js)
 
-    @app.route("/startRecord", methods=["POST"])
-    def start_record():
-        cam1.start_record()
-        return jsonify(r.Success().__dict__)
+    @app.route("/api/start_all_record", methods=["POST"])
+    def api_start_all_record():
+        """Flask API 端点，用于开始所有相机的视频录制。"""
+        results = {}
+        all_success = True
+        for sn, cam in cameras.items():
+            result = cam.start_record()
+            results[sn] = result
+            if not result["success"]:
+                all_success = False
+        
+        if all_success:
+            return jsonify(r.Success(message="所有相机录制已开始。", data=results))
+        else:
+            return jsonify(r.Error(message="部分相机录制启动失败。", data=results))
 
-    @app.route("/stopRecord", methods=["POST"])
-    def stopRecord():
-        cam1.stop_record()
-        return jsonify(r.Success(data=cam1.filename).__dict__)
+    @app.route("/api/stop_all_record", methods=["POST"])
+    def api_stop_all_record():
+        """Flask API 端点，用于停止所有相机的视频录制。"""
+        results = {}
+        all_success = True
+        for sn, cam in cameras.items():
+            result = cam.stop_record()
+            results[sn] = result
+            if not result["success"]:
+                all_success = False
 
-    # find_camera_devices()
-    cam1 = Camera_D435i(sn='243322071821') # 243222074447
-    cam1.start_flow()
-    cam1.color_flow_thread.start()
-    # cam1.start_record()
-    # time.sleep(10)
-    # cam1.stop_record()
-    def gen_frames():  # generate frame by frame from camera
-        while True:
-            # Capture frame-by-frame
-            frame = cam1.frame_queue.get()  # read the camera frame
-            yield frame
+        if all_success:
+            return jsonify(r.Success(message="所有相机录制已停止。", data=results))
+        else:
+            return jsonify(r.Error(message="部分相机录制停止失败。", data=results))
 
-    @app.route('/video_feed')
-    def video_feed():
-        return Response(gen_frames(), mimetype='multipart/x-mixed-replace; boundary=frame')
+    def generate_frames_from_queue(camera_instance, stream_type):
+        """
+        生成器函数，用于从指定相机的队列中获取帧以供 Flask 视频流传输。
+        """
+        print(f"视频流生成器已启动 (SN: {camera_instance.sn}, Type: {stream_type}).")
+        target_queue = camera_instance.color_frame_queue if stream_type == "color" else camera_instance.depth_frame_queue
+        
+        while camera_instance.running: # 只要相机在运行就持续生成帧
+            try:
+                # 从队列中获取帧，设置超时以避免无限期阻塞
+                frame = target_queue.get(timeout=1) 
+                yield frame
+            except queue.Empty:
+                # 队列为空时，继续尝试获取
+                continue 
+            except Exception as e:
+                print(f"相机 {camera_instance.sn} 生成 {stream_type} 帧时发生错误: {e}")
+                break # 发生错误时退出生成器
+        print(f"视频流生成器已退出 (SN: {camera_instance.sn}, Type: {stream_type}).")
 
-    app.run(debug=False)
+    @app.route('/video_feed_color/<sn>')
+    def video_feed_color(sn):
+        """提供指定序列号相机的彩色视频流。"""
+        cam = cameras.get(sn)
+        if cam and cam.running:
+            return Response(generate_frames_from_queue(cam, "color"), 
+                            mimetype='multipart/x-mixed-replace; boundary=frame')
+        return "Camera not found or not running", 404
+
+    @app.route('/video_feed_depth/<sn>')
+    def video_feed_depth(sn):
+        """提供指定序列号相机的深度视频流。"""
+        cam = cameras.get(sn)
+        if cam and cam.running:
+            return Response(generate_frames_from_queue(cam, "depth"), 
+                            mimetype='multipart/x-mixed-replace; boundary=frame')
+        return "Camera not found or not running", 404
+    
+    serial_numbers = find_camera_devices()
+    cameras = {} # 存储所有 Camera_D435i 实例的字典
+
+    if not serial_numbers:
+        print("未检测到任何 RealSense 设备。应用程序将以无视频流模式启动。")
+    else:
+        for sn in serial_numbers:
+            cam_instance = Camera_D435i(sn=sn)
+            if cam_instance.start_flow(): # 尝试启动流，如果失败则跳过此相机
+                cameras[sn] = cam_instance
+            else:
+                print(f"相机 {sn} 启动失败，将跳过。")
+
+        if not cameras: # 如果所有相机都启动失败
+            print("所有检测到的 RealSense 设备启动失败。应用程序将以无视频流模式启动。")
+
+    # 使用 atexit 注册清理函数，确保在 Flask 应用退出时停止所有相机流并清理资源
+    def cleanup_all_cameras():
+        print("应用程序退出中，停止所有相机流...")
+        for sn, cam in cameras.items():
+            cam.stop_flow()
+        print("所有相机流已停止。")
+    atexit.register(cleanup_all_cameras)
+
+    # 启动 Flask 应用
+    print("Flask 应用已启动。访问 http://127.0.0.1:5000")
+    # host='0.0.0.0' 使应用可以在外部访问，debug=False 适用于生产环境
+    app.run(debug=False, host='0.0.0.0', port=5000)

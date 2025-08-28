@@ -1,13 +1,14 @@
-# 结果封装：正常响应
-class Success:
-    def __init__(self, data=None, msg="success"):
-        self.code = 200
-        self.msg = msg
-        self.data = data
+class ResponseUtil:
+    """
+    一个简单的响应工具类，用于生成统一格式的 JSON 响应。
+    """
+    def __init__(self):
+        pass # Constructor no longer initializes attributes, relies on method calls
 
+    def Success(self, data=None, message="Success", code=200):
+        """生成成功响应。"""
+        return {"code": code, "message": message, "data": data}
 
-# 结果封装：异常响应
-class Error:
-    def __init__(self, msg="error"):
-        self.code = 500
-        self.msg = msg
+    def Error(self, message="Error", code=500):
+        """生成错误响应。"""
+        return {"code": code, "message": message, "data": None}
