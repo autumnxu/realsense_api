@@ -14,4 +14,19 @@ pip install flask
 ```
 或运行`pip install -r requirements.txt`
 
+## 文件说明
+d435i.py 文件说明了整个相机类的方法与属性
+camera_api.py 设置了网页前端进行展示
+通过调用find_camera_devices函数，为每一个相机创建实例，实现全体的录制
+```
+    serial_numbers = find_camera_devices()
+    cameras = {} # 存储所有 Camera_D435i 实例的字典
 
+    if not serial_numbers:
+        print("未检测到任何 RealSense 设备。应用程序将以无视频流模式启动。")
+    else:
+        for sn in serial_numbers:
+            cam_instance = Camera_D435i(sn=sn)
+            if cam_instance.start_flow(): # 尝试启动流，如果失败则跳过此相机
+                cameras[sn] = cam_instance
+```
