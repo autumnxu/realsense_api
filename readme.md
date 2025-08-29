@@ -30,3 +30,31 @@ camera_api.py 设置了网页前端进行展示
             if cam_instance.start_flow(): # 尝试启动流，如果失败则跳过此相机
                 cameras[sn] = cam_instance
 ```
+## 使用说明
+运行camera_api.py
+ * Running on http://127.0.0.1:5000
+
+在浏览器运行上面的网址
+## 特别关注
+![Alt text](image.png)
+网页前端可以直接点击开始全部录制与停止全部录制
+控制录制时长的代码位于：
+d435i.py中
+```
+def start_record(self):
+# ...
+    # 启动时间可以加在这里
+    self.record_time = time.time()
+    self._record_flag = True
+# ...
+```
+```
+def stop_record(self):
+# ...
+    # 结束时间设置可以加在这里
+    while time.time() < self.record_time + 15:
+        time.sleep(0.001)
+    self._record_flag = False
+# ...
+```
+所以只需要保证按开始全部录制与停止全部录制的按钮在15s之内按下即可

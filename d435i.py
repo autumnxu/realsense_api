@@ -1,7 +1,7 @@
 import pyrealsense2 as rs
 import numpy as np
 import cv2
-from threading import Thread, Lock
+from threading import Thread
 import time
 import queue
 import os
@@ -24,7 +24,6 @@ class Camera_D435i():
         self.depth_frame_queue = queue.Queue(maxsize=10)
 
         # 录制属性
-        self.recording_lock = Lock()
         self._record_flag = False
         self.color_filename = None
         self.depth_filename = None
@@ -135,11 +134,10 @@ class Camera_D435i():
 
                 # --- 视频录制 ---
                 if self.record_flag:
-                    with self.recording_lock:
-                        if self.outVedio_RGB and self.outVedio_RGB.isOpened():
-                            self.outVedio_RGB.write(color_image)
-                        if self.outVedio_Depth and self.outVedio_Depth.isOpened():
-                            self.outVedio_Depth.write(depth_colormap)
+                    if self.outVedio_RGB and self.outVedio_RGB.isOpened():
+                        self.outVedio_RGB.write(color_image)
+                    if self.outVedio_Depth and self.outVedio_Depth.isOpened():
+                        self.outVedio_Depth.write(depth_colormap)
 
                 # --- 实时显示 ---
                 if self.show_window:
@@ -154,40 +152,41 @@ class Camera_D435i():
             self._stop_recording_internal()
 
     def start_record(self):
-        with self.recording_lock:
-            if self.record_flag:
-                return {"success": False, "message": f"相机 {self.sn} 已在录制"}
+        if self.record_flag:
+            return {"success": False, "message": f"相机 {self.sn} 已在录制"}
 
-            fps, width, height = 15, 1280, 720
-            os.makedirs('./static/videoStreams', exist_ok=True)
+        fps, width, height = 15, 1280, 720
+        os.makedirs('./static/videoStreams', exist_ok=True)
 
-            timestamp = int(time.time())
-            self.color_filename = f'videoStreams/RGB_{self.sn}_{timestamp}.mp4'
-            self.depth_filename = f'videoStreams/Depth_{self.sn}_{timestamp}.mp4'
+        timestamp = int(time.time())
+        self.color_filename = f'videoStreams/RGB_{self.sn}_{timestamp}.mp4'
+        self.depth_filename = f'videoStreams/Depth_{self.sn}_{timestamp}.mp4'
 
-            full_color_path = f'./static/{self.color_filename}'
-            full_depth_path = f'./static/{self.depth_filename}'
+        full_color_path = f'./static/{self.color_filename}'
+        full_depth_path = f'./static/{self.depth_filename}'
 
-            self.outVedio_RGB = cv2.VideoWriter(full_color_path, self.fourcc, fps, (width, height))
-            self.outVedio_Depth = cv2.VideoWriter(full_depth_path, self.fourcc, fps, (width, height))
+        self.outVedio_RGB = cv2.VideoWriter(full_color_path, self.fourcc, fps, (width, height))
+        self.outVedio_Depth = cv2.VideoWriter(full_depth_path, self.fourcc, fps, (width, height))
 
-            if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
-                return {"success": False, "message": "无法打开视频文件进行写入"}
+        if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
+            return {"success": False, "message": "无法打开视频文件进行写入"}
 
-            self._record_flag = True
-            print(f"相机 {self.sn} 开始录制到 {full_color_path}, {full_depth_path}")
-            # 启动时间可以加在这里
-            return {"success": True}
+        # 启动时间可以加在这里
+        self.record_time = time.time()
+        self._record_flag = True
+        print(f"相机 {self.sn} 开始录制到 {full_color_path}, {full_depth_path}")
+        return {"success": True}
 
     def stop_record(self):
-        with self.recording_lock:
-            if not self.record_flag:
-                return {"success": False, "message": f"相机 {self.sn} 未在录制"}
-            # 结束时间设置可以加在这里
-            self._record_flag = False
-            time.sleep(0.1)
-            self._stop_recording_internal()
-            return {"success": True}
+        if not self.record_flag:
+            return {"success": False, "message": f"相机 {self.sn} 未在录制"}
+        # 结束时间设置可以加在这里
+        while time.time() < self.record_time + 15:
+            time.sleep(0.001)
+        self._record_flag = False
+        time.sleep(0.1)
+        self._stop_recording_internal()
+        return {"success": True}
 
 
 if __name__ == '__main__':
