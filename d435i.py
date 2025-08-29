@@ -176,12 +176,14 @@ class Camera_D435i():
 
             self._record_flag = True
             print(f"相机 {self.sn} 开始录制到 {full_color_path}, {full_depth_path}")
+            # 启动时间可以加在这里
             return {"success": True}
 
     def stop_record(self):
         with self.recording_lock:
             if not self.record_flag:
                 return {"success": False, "message": f"相机 {self.sn} 未在录制"}
+            # 结束时间设置可以加在这里
             self._record_flag = False
             time.sleep(0.1)
             self._stop_recording_internal()
