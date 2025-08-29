@@ -45,10 +45,13 @@ if __name__ == '__main__':
     @app.route("/api/start_all_record", methods=["POST"])
     def api_start_all_record():
         """Flask API 端点，用于开始所有相机的视频录制。"""
+        global record_time
         results = {}
         all_success = True
+        record_time = time.time()
+
         for sn, cam in cameras.items():
-            result = cam.start_record()
+            result = cam.start_record(record_time + 1)
             results[sn] = result
             if not result["success"]:
                 all_success = False
@@ -60,19 +63,17 @@ if __name__ == '__main__':
 
     @app.route("/api/stop_all_record", methods=["POST"])
     def api_stop_all_record():
-        """Flask API 端点，用于停止所有相机的视频录制。"""
+        """Flask API 端点，用于在指定时间让所有相机同时停止录制"""
+        global record_time
+        stop_time = record_time + 16   # 设定 15 秒后停止
         results = {}
-        all_success = True
-        for sn, cam in cameras.items():
-            result = cam.stop_record()
-            results[sn] = result
-            if not result["success"]:
-                all_success = False
 
-        if all_success:
-            return jsonify(r.Success(message="所有相机录制已停止。", data=results))
-        else:
-            return jsonify(r.Error(message="部分相机录制停止失败。", data=results))
+        for sn, cam in cameras.items():
+            result = cam.stop_record(stop_time)  # 传递目标停止时间
+            results[sn] = result
+
+        return jsonify(r.Success(message=f"已安排所有相机在 {stop_time:.3f} 停止录制", data=results))
+
 
     def generate_frames_from_queue(camera_instance, stream_type):
         """

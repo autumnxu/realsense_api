@@ -1,7 +1,7 @@
 import pyrealsense2 as rs
 import numpy as np
 import cv2
-from threading import Thread
+from threading import Thread, Timer
 import time
 import queue
 import os
@@ -151,7 +151,7 @@ class Camera_D435i():
             print(f"捕获线程 (SN: {self.sn}) 即将退出。")
             self._stop_recording_internal()
 
-    def start_record(self):
+    def start_record(self, start_at: float = None):
         if self.record_flag:
             return {"success": False, "message": f"相机 {self.sn} 已在录制"}
 
@@ -171,22 +171,46 @@ class Camera_D435i():
         if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
             return {"success": False, "message": "无法打开视频文件进行写入"}
 
-        # 启动时间可以加在这里
-        self.record_time = time.time()
-        self._record_flag = True
-        print(f"相机 {self.sn} 开始录制到 {full_color_path}, {full_depth_path}")
-        return {"success": True}
+        # 设置启动时间
+        if start_at is None:
+            # 立即开始
+            self.record_time = time.time()
+            self._record_flag = True
+        else:
+            # 等待到 start_at 时刻再开始
+            self.record_time = start_at
+            def delayed_start():
+                self._record_flag = True
+            print(f"相机 {self.sn} 按计划在 {time.strftime('%H:%M:%S', time.localtime(start_at))} 开始录制")
 
-    def stop_record(self):
+            delay = max(0, start_at - time.time())
+            Timer(delay, delayed_start).start()
+
+        print(f"相机 {self.sn} 已准备录制到 {full_color_path}, {full_depth_path}")
+        return {"success": True, "record_time": self.record_time}
+
+
+    def stop_record(self, stop_time=None):
         if not self.record_flag:
             return {"success": False, "message": f"相机 {self.sn} 未在录制"}
-        # 结束时间设置可以加在这里
-        while time.time() < self.record_time + 15:
-            time.sleep(0.001)
+
+        if stop_time is None:
+            # 立即停止
+            self._record_flag = False
+            self._stop_recording_internal()
+            return {"success": True, "message": f"相机 {self.sn} 已立即停止录制"}
+
+        # 异步等待，到达目标时间时再停止
+        Thread(target=self._delayed_stop, args=(stop_time,), daemon=True).start()
+        return {"success": True, "message": f"相机 {self.sn} 将在 {stop_time:.3f} 停止录制"}
+        
+
+    def _delayed_stop(self, stop_time):
+        while time.time() < stop_time:
+            time.sleep(0.001)   # 毫秒级轮询
         self._record_flag = False
-        time.sleep(0.1)
         self._stop_recording_internal()
-        return {"success": True}
+
 
 
 if __name__ == '__main__':
