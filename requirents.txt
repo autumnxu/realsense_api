@@ -1,6 +1,9 @@
-//requirements.txt
-python==3.10
+# requirements.txt - 集成版本
+# 基础依赖
 pyrealsense2
 opencv-python
 numpy
 flask
+
+# MQTT 通信依赖
+paho-mqtt
