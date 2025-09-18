@@ -3,7 +3,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-*.txt
+# *.txt
+record.txt
+summary.txt
 *.zip
 
 # C extensions
