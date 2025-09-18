@@ -47,7 +47,7 @@ class CameraInstance:
         self._record_flag = False
         
         # 视频写入器
-        self.fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        self.fourcc = cv2.VideoWriter_fourcc(*'H264')
         self.outVedio_RGB = None
         self.outVedio_Depth = None
         self.color_filename = None
@@ -66,8 +66,8 @@ class CameraInstance:
         try:
             logger.info(f"尝试启动相机 {self.sn} 流...")
             self.config.enable_device(self.sn)
-            self.config.enable_stream(rs.stream.color, 1280, 720, rs.format.bgr8, 15)
-            self.config.enable_stream(rs.stream.depth, 1280, 720, rs.format.z16, 15)
+            self.config.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
+            self.config.enable_stream(rs.stream.depth, 640, 480, rs.format.z16, 30)
             
             self.pipeline.start(self.config)
             self.running = True
@@ -255,7 +255,7 @@ class CameraInstance:
         if self._record_flag:
             return {"success": False, "message": f"相机 {self.sn} 已在录制"}
 
-        fps, width, height = 15, 1280, 720
+        fps, width, height = 30, 640, 480
         
         # 使用绝对路径，确保录制文件保存在dap-camera目录内
         script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -327,16 +327,16 @@ class CameraInstance:
             os.makedirs(video_dir, exist_ok=True)
             
             # 准备录制文件
-            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            fourcc = cv2.VideoWriter_fourcc(*'H264')
             timestamp_str = str(start_timestamp)
             
             rgb_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp_str}.mp4')
             depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp_str}.mp4')
             
-            frame_width, frame_height = 1280, 720
+            frame_width, frame_height = 640, 480
             
-            self.outVedio_RGB = cv2.VideoWriter(rgb_path, fourcc, 15, (frame_width, frame_height))
-            self.outVedio_Depth = cv2.VideoWriter(depth_path, fourcc, 15, (frame_width, frame_height))
+            self.outVedio_RGB = cv2.VideoWriter(rgb_path, fourcc, 30, (frame_width, frame_height))
+            self.outVedio_Depth = cv2.VideoWriter(depth_path, fourcc, 30, (frame_width, frame_height))
             
             if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
                 logger.error(f"VideoWriter 创建失败")
@@ -363,13 +363,13 @@ class CameraInstance:
         
         if self.start_timestamp and self.end_timestamp:
             duration_ms = self.end_timestamp - self.start_timestamp
-            expected_frames = int((duration_ms / 1000.0) * 15)  # 15 FPS
+            expected_frames = int((duration_ms / 1000.0) * 30)  # 30 FPS
         
         if rgb_frames > 0 or depth_frames > 0:
             logger.info(f"📊 相机 {self.sn} 录制统计:")
             logger.info(f"   RGB帧数: {rgb_frames}, Depth帧数: {depth_frames}")
             if expected_frames > 0:
-                logger.info(f"   预期帧数: {expected_frames} (基于15FPS)")
+                logger.info(f"   预期帧数: {expected_frames} (基于30FPS)")
         
         self.recording = False
         self._record_flag = False
