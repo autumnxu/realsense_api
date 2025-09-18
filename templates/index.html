@@ -52,8 +52,9 @@
             </div>
         </div>
 
+        <script id="camera-data" type="application/json">{{ camera_serials | safe }}</script>
         <script>
-            const cameraSerials = {{ camera_serials | safe }}; // Flask 模板语法
+            const cameraSerials = JSON.parse(document.getElementById('camera-data').textContent || '[]');
             document.addEventListener('DOMContentLoaded', () => {
                 const videoContainer = document.getElementById('videoContainer');
                 if (cameraSerials.length === 0) {
@@ -64,19 +65,40 @@
                         videoContainer.innerHTML += `
                             <div class="video-card">
                                 <h2 class="text-lg font-semibold text-gray-700 p-4">相机 ${sn} - 彩色流</h2>
-                                <img src="/video_feed_color/${sn}" alt="Camera ${sn} Color Stream" class="w-full h-auto">
+                                <img data-src="/video_feed_color/${sn}" src="" alt="Camera ${sn} Color Stream" class="w-full h-auto">
                             </div>
                         `;
                         // Depth stream card
                         videoContainer.innerHTML += `
                             <div class="video-card">
                                 <h2 class="text-lg font-semibold text-gray-700 p-4">相机 ${sn} - 深度流</h2>
-                                <img src="/video_feed_depth/${sn}" alt="Camera ${sn} Depth Stream" class="w-full h-auto">
+                                <img data-src="/video_feed_depth/${sn}" src="" alt="Camera ${sn} Depth Stream" class="w-full h-auto">
                             </div>
                         `;
                     });
                 }
+                // 页面加载完成后再启动视频流，避免阻塞首次加载完成事件
+                window.addEventListener('load', startStreams);
+                // 在刷新/关闭前断开所有流，保证刷新可立即进行
+                window.addEventListener('beforeunload', stopStreams);
             });
+
+            function startStreams() {
+                document.querySelectorAll('img[data-src]').forEach(img => {
+                    const url = img.getAttribute('data-src');
+                    if (url && img.src !== url) {
+                        // 加随机参数避免缓存，同时触发新连接
+                        img.src = url + (url.includes('?') ? '&' : '?') + 'r=' + Date.now();
+                    }
+                });
+            }
+
+            function stopStreams() {
+                document.querySelectorAll('img[data-src]').forEach(img => {
+                    // 清空 src 主动中断 multipart 流
+                    img.src = '';
+                });
+            }
 
             async function startAllRecording() {
                 document.getElementById('message').innerText = '正在启动所有相机录制...';
