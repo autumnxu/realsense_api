@@ -64,6 +64,8 @@ class CameraController:
         if self.enable_mqtt:
             try:
                 self.dap_client = DAPClient("camera_controller", None, [COMMAND_TOPIC], self.mqtt_callback)
+                self.id = 0
+                self.taskHistoryId = None   
                 logger.info("MQTT客户端初始化成功")
             except Exception as e:
                 logger.error(f"MQTT客户端初始化失败: {e}")
@@ -77,6 +79,48 @@ class CameraController:
         self._initialize_cameras()
         
         logger.info(f"相机控制器初始化完成 - 检测到 {len(self.cameras)} 台相机")
+
+    # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
+    def _upload_video_file(self):
+        """上传视频文件到后端"""
+        # 获取所有本地本次录制视频路径
+        for cam in self.recording_cameras.values():
+            video_paths.append(self.full_color_path)
+            video_paths.append(self.full_depth_path)
+        
+    def upload_files(file_paths, task_history_id, video_type, perspective, upload_url):
+        """上传文件到服务器"""
+        # 构建 FormData 数据
+        files = []
+        for fp in file_paths:
+            files.append(('files', (fp.name, open(fp, 'rb'), 'application/octet-stream')))
+
+        data = {
+            'taskHistoryId': task_history_id,
+            'videoType': video_type,
+            'perspective': perspective
+        }
+
+        try:
+            print(f"📤 正在上传 {len(file_paths)} 个文件到: {upload_url}")
+            response = requests.post(upload_url, files=files, data=data, timeout=TIMEOUT)
+            
+            if response.status_code == 200:
+                print("✅ 上传成功！")
+                print("📊 响应内容:", response.json())
+            else:
+                print(f"❌ 上传失败，状态码: {response.status_code}")
+                print("❌ 响应内容:", response.text)
+
+        except requests.exceptions.RequestException as e:
+            print(f"❌ 网络请求出错: {e}")
+        except Exception as e:
+            print(f"❌ 其他错误: {e}")
+        finally:
+            # 确保文件句柄关闭
+            for _, (_, fd, _) in files:
+                fd.close()
+
 
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
@@ -106,6 +150,8 @@ class CameraController:
                 # 开始录制
                 start_time = message_data.get("startTimestampMs")
                 end_time = message_data.get("endTimestampMs")
+                self.id = message_data.get("id")
+                self.taskHistoryId = message_data.get("taskHistoryId")
                 
                 for sn, camera in self.cameras.items():
                     result = camera.start_recording(start_time, end_time)

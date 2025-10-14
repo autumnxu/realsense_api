@@ -266,8 +266,8 @@ class CameraInstance:
         self.color_filename = f'videoStreams/RGB_{self.sn}_{timestamp}.mp4'
         self.depth_filename = f'videoStreams/Depth_{self.sn}_{timestamp}.mp4'
 
-        full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp}.mp4')
-        full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp}.mp4')
+        self.full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp}.mp4')
+        self.full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp}.mp4')
 
         self.outVedio_RGB = cv2.VideoWriter(full_color_path, self.fourcc, fps, (width, height))
         self.outVedio_Depth = cv2.VideoWriter(full_depth_path, self.fourcc, fps, (width, height))

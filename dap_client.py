@@ -113,6 +113,13 @@ class CameraControlExample:
     """相机控制示例 - 发送 MQTT 控制命令"""
     def __init__(self):
         self.dap_client = DAPClient("camera_control_example", None, [], None)
+        self.startTimestampMs = None
+        self.endTimestampMs = None
+        self.i = 0
+        self.taskHistoryId = None
+        self.send_data_thread = threading.Thread(target=self.send_data)
+        self.send_data_thread.daemon = True
+        self.send_data_thread.start()
     
     def start_recording(self, duration_seconds=10):
         current_time = get_current_timestamp_ms()

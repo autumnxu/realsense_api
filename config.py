@@ -14,3 +14,6 @@ DEFAULT_TOPIC = "/sys/camera"
 # 命令交互的topic
 COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
+
+# 后台上传目录
+UPLOAD_URL = "http://localhost:8080/api/video/upload"
