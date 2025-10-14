@@ -16,6 +16,5 @@ COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
 
 # 后台上传目录
-UPLOAD_URL = "192.168.10.46"
-UPLOAD_PORT = 8086
-UPLOAD_ADD = "/sys/web/task/uploadVideo"
+UPLOAD_URL = "http://192.168.10.46:8086/sys/web/task/uploadVideo"
+# UPLOAD_URL = "http://192.168.10.46:8086/sys/upload/uploadFile"

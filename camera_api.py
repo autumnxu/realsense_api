@@ -65,8 +65,7 @@ class CameraController:
         if self.enable_mqtt:
             try:
                 self.dap_client = DAPClient("camera_controller", None, [COMMAND_TOPIC], self.mqtt_callback)
-                self.id = 0
-                self.taskHistoryId = None   
+                self.thId = -1   
                 logger.info("MQTT客户端初始化成功")
             except Exception as e:
                 logger.error(f"MQTT客户端初始化失败: {e}")
@@ -81,36 +80,6 @@ class CameraController:
         
         logger.info(f"相机控制器初始化完成 - 检测到 {len(self.cameras)} 台相机")
 
-    # # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
-    # def _upload_video_file(self):
-    #     """上传视频文件到后端"""
-    #     video_list = []
-    #     # 获取所有本地本次录制视频路径
-    #     for sn, cam in self.recording_cameras.values():
-    #         video_list.append(
-    #             UploadVideoParam(
-    #                 file_path=cam.full_color_path,
-    #                 thId=self.taskHistoryId,
-    #                 videoType="RGB",
-    #                 perspective=cam.perspective
-    #             )
-    #         )
-    #         video_list.append(
-    #             UploadVideoParam(
-    #                 file_path=cam.full_depth_path,
-    #                 thId=self.taskHistoryId,
-    #                 videoType="Depth",
-    #                 perspective=cam.perspective
-    #             )
-    #         )
-    #     response = upload_video_list(
-    #         video_list=video_list,
-    #         server_url=UPLOAD_URL,
-    #         # headers={'Authorization': 'Bearer your-token'}  # 可选
-    #     )
-    #     print(response.status_code)
-    #     print(response.text)
-
     # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
     def _upload_video_file(self):
         """上传视频文件到后端"""
@@ -119,14 +88,14 @@ class CameraController:
             if cam.full_color_path and os.path.exists(cam.full_color_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_color_path,
-                        thId=self.taskHistoryId,
+                        thId=self.thId,
                         videoType="RGB",
                         perspective=cam.perspective), UPLOAD_URL
                 )
             if cam.full_depth_path and os.path.exists(cam.full_depth_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_depth_path,
-                        thId=self.taskHistoryId,
+                        thId=self.thId,
                         videoType="Depth",
                         perspective=cam.perspective
                     ), UPLOAD_URL
@@ -160,8 +129,7 @@ class CameraController:
                 # 开始录制
                 start_time = message_data.get("startTimestampMs")
                 end_time = message_data.get("endTimestampMs")
-                self.id = message_data.get("id")
-                self.taskHistoryId = message_data.get("taskHistoryId")
+                self.thId = message_data.get("thId")
                 
                 for sn, camera in self.cameras.items():
                     result = camera.start_recording(start_time, end_time)

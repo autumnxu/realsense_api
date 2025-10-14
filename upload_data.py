@@ -26,7 +26,8 @@ def upload(videoparam :UploadVideoParam, url):
     with open(videoparam.file_path, 'rb') as f:
         files = {"file": f}
         data = {"thId": videoparam.thId, "videoType": videoparam.videoType, "perspective": videoparam.perspective}
-        response = requests.post(url=url, files=files)
+        print(data)
+        response = requests.post(url=url, files=files, data=data)
         print(response.text)
         
 
@@ -34,16 +35,15 @@ def upload(videoparam :UploadVideoParam, url):
 
 if __name__ == '__main__':
     # 示例用法 
-    upp = UploadVideoParam('static/videoStreams/RGB_317422075656_1757408711.mp4', 123, 'RGB', 1)
+    upp = UploadVideoParam('static/videoStreams/Depth_317422075656_1760432031.mp4', -1, 'RGB', 1)
     if True:
         try:
             response = upload(
                 upp,
-                url="http://192.168.10.46:8086/sys/upload/uploadFile",
+                # url="http://192.168.10.46:8086/sys/upload/uploadFile",
+                url="http://192.168.10.46:8086/sys/web/task/uploadVideo",
                 # headers={'Authorization': 'Bearer your-token'}  # 可选
             )
-            print(response.msg)
-            print(response.code)
         except Exception as e:
             print(f"上传视频文件失败: {e}")
             # 修改: 使用 traceback.print_exc() 显示完整堆栈跟踪
