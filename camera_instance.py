@@ -27,6 +27,7 @@ class CameraInstance:
     """
     def __init__(self, sn, show_window=False):
         self.sn = sn
+        self.perspective = -1
         self.show_window = show_window
         self.running = False
         self.recording = False

@@ -17,9 +17,10 @@ from r import ResponseUtil
 from camera_instance import CameraInstance
 from dap_client import DAPClient
 from trans import TransType
-from config import DEFAULT_TOPIC, COMMAND_TOPIC
+from config import DEFAULT_TOPIC, COMMAND_TOPIC, UPLOAD_URL
 from log import create_logger
 from utils import get_current_timestamp_ms
+from upload_data import upload_video_list, UploadVideoParam
 
 # 创建日志器
 logger = create_logger(__name__, "CameraAPI")
@@ -80,47 +81,77 @@ class CameraController:
         
         logger.info(f"相机控制器初始化完成 - 检测到 {len(self.cameras)} 台相机")
 
+    # # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
+    # def _upload_video_file(self):
+    #     """上传视频文件到后端"""
+    #     video_list = []
+    #     # 获取所有本地本次录制视频路径
+    #     for sn, cam in self.recording_cameras.values():
+    #         video_list.append(
+    #             UploadVideoParam(
+    #                 file_path=cam.outVedio_RGB,
+    #                 thId=self.taskHistoryId,
+    #                 videoType="RGB",
+    #                 perspective=cam.perspective
+    #             )
+    #         )
+    #         video_list.append(
+    #             UploadVideoParam(
+    #                 file_path=cam.outVedio_Depth,
+    #                 thId=self.taskHistoryId,
+    #                 videoType="Depth",
+    #                 perspective=cam.perspective
+    #             )
+    #         )
+    #     response = upload_video_list(
+    #         video_list=video_list,
+    #         server_url=UPLOAD_URL,
+    #         # headers={'Authorization': 'Bearer your-token'}  # 可选
+    #     )
+    #     print(response.status_code)
+    #     print(response.text)
+
     # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
     def _upload_video_file(self):
         """上传视频文件到后端"""
+        video_list = []
         # 获取所有本地本次录制视频路径
-        for cam in self.recording_cameras.values():
-            video_paths.append(self.full_color_path)
-            video_paths.append(self.full_depth_path)
+        for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
+            if hasattr(cam, 'outVedio_RGB') and hasattr(cam, 'outVedio_Depth'):
+                # 只有当文件存在时才添加到上传列表
+                if cam.outVedio_RGB and os.path.exists(cam.outVedio_RGB):
+                    video_list.append(
+                        UploadVideoParam(
+                            file_path=cam.outVedio_RGB,
+                            thId=self.taskHistoryId,
+                            videoType="RGB",
+                            perspective=cam.perspective
+                        )
+                    )
+                if cam.outVedio_Depth and os.path.exists(cam.outVedio_Depth):
+                    video_list.append(
+                        UploadVideoParam(
+                            file_path=cam.outVedio_Depth,
+                            thId=self.taskHistoryId,
+                            videoType="Depth",
+                            perspective=cam.perspective
+                        )
+                    )
         
-    def upload_files(file_paths, task_history_id, video_type, perspective, upload_url):
-        """上传文件到服务器"""
-        # 构建 FormData 数据
-        files = []
-        for fp in file_paths:
-            files.append(('files', (fp.name, open(fp, 'rb'), 'application/octet-stream')))
-
-        data = {
-            'taskHistoryId': task_history_id,
-            'videoType': video_type,
-            'perspective': perspective
-        }
-
-        try:
-            print(f"📤 正在上传 {len(file_paths)} 个文件到: {upload_url}")
-            response = requests.post(upload_url, files=files, data=data, timeout=TIMEOUT)
-            
-            if response.status_code == 200:
-                print("✅ 上传成功！")
-                print("📊 响应内容:", response.json())
-            else:
-                print(f"❌ 上传失败，状态码: {response.status_code}")
-                print("❌ 响应内容:", response.text)
-
-        except requests.exceptions.RequestException as e:
-            print(f"❌ 网络请求出错: {e}")
-        except Exception as e:
-            print(f"❌ 其他错误: {e}")
-        finally:
-            # 确保文件句柄关闭
-            for _, (_, fd, _) in files:
-                fd.close()
-
+        # 只有当有文件需要上传时才执行上传操作
+        if video_list:
+            try:
+                response = upload_video_list(
+                    video_list=video_list,
+                    server_url=config.UPLOAD_URL,
+                    # headers={'Authorization': 'Bearer your-token'}  # 可选
+                )
+                print(response.status_code)
+                print(response.text)
+            except Exception as e:
+                logger.error(f"上传视频文件失败: {e}")
+        else:
+            logger.info("没有视频文件需要上传")
 
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
@@ -178,6 +209,7 @@ class CameraController:
                 # 发送反馈
                 if self.dap_client:
                     self.dap_client.publish(DEFAULT_TOPIC, {"end_time": end_time}, TransType.END)
+                    self._upload_video_file()
                     
         except Exception as e:
             logger.error(f"处理MQTT消息失败: {e}")
