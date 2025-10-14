@@ -1,11 +1,28 @@
+"""
+@project: DAS (数据采集平台) - 相机控制系统集成版
+@author: pengjie, yurun
+@file: camera_api.py
+@desc: 集成相机控制系统 - 支持HTTP API和MQTT双控制模式
+@date: 2025:09:14
+"""
+
 import pyrealsense2 as rs
 import time
 import queue
 import os
-from flask import Flask, render_template, Response, jsonify
+import threading
+from flask import Flask, render_template, Response, jsonify, request
 import atexit
-from r import ResponseUtil    # todo r是做什么的
-from d435i import Camera_D435i
+from r import ResponseUtil
+from camera_instance import CameraInstance
+from dap_client import DAPClient
+from trans import TransType
+from config import DEFAULT_TOPIC, COMMAND_TOPIC
+from log import create_logger
+from utils import get_current_timestamp_ms
+
+# 创建日志器
+logger = create_logger(__name__, "CameraAPI")
 # 全局响应工具实例
 r = ResponseUtil()
 
@@ -31,113 +48,202 @@ def find_camera_devices():
     return serial_numbers
 
 
-if __name__ == '__main__':
-
-    app = Flask(__name__)
-
-    @app.route('/')
-    def index():
-        """渲染主页，动态插入相机序列号列表。"""
-        # 将 Python 列表转换为 JavaScript 数组字符串
-        camera_serials_js = str(serial_numbers).replace("'", '"')
-        return render_template('index.html', camera_serials=camera_serials_js)
-
-    @app.route("/api/start_all_record", methods=["POST"])
-    def api_start_all_record():
-        """Flask API 端点，用于开始所有相机的视频录制。"""
-        global record_time
-        results = {}
-        all_success = True
-        record_time = time.time()
-
-        for sn, cam in cameras.items():
-            result = cam.start_record(record_time + 1)
-            results[sn] = result
-            if not result["success"]:
-                all_success = False
+class CameraController:
+    """
+    集成相机控制器 - 支持HTTP API和MQTT双控制模式
+    功能: 多相机管理、MQTT录制控制、HTTP视频流、Web界面
+    """
+    def __init__(self, enable_mqtt=True):
+        self.cameras = {}
+        self.recording_cameras = {}
+        self.record_time = None
+        self.enable_mqtt = enable_mqtt
         
-        if all_success:
-            return jsonify(r.Success(message="所有相机录制已开始。", data=results))
-        else:
-            return jsonify(r.Error(message="部分相机录制启动失败。", data=results))
-
-    @app.route("/api/stop_all_record", methods=["POST"])
-    def api_stop_all_record():
-        """Flask API 端点，用于在指定时间让所有相机同时停止录制"""
-        global record_time
-        stop_time = record_time + 16   # 设定 15 秒后停止
-        results = {}
-
-        for sn, cam in cameras.items():
-            result = cam.stop_record(stop_time)  # 传递目标停止时间
-            results[sn] = result
-
-        return jsonify(r.Success(message=f"已安排所有相机在 {stop_time:.3f} 停止录制", data=results))
-
-
-    def generate_frames_from_queue(camera_instance, stream_type):
-        """
-        生成器函数，用于从指定相机的队列中获取帧以供 Flask 视频流传输。
-        """
-        print(f"视频流生成器已启动 (SN: {camera_instance.sn}, Type: {stream_type}).")
-        target_queue = camera_instance.color_frame_queue if stream_type == "color" else camera_instance.depth_frame_queue
-        
-        while camera_instance.running: # 只要相机在运行就持续生成帧
+        # 初始化MQTT客户端（如果启用）
+        self.dap_client = None
+        if self.enable_mqtt:
             try:
-                # 从队列中获取帧，设置超时以避免无限期阻塞
-                frame = target_queue.get(timeout=1) 
-                yield frame
-            except queue.Empty:
-                # 队列为空时，继续尝试获取
-                continue 
+                self.dap_client = DAPClient("camera_controller", None, [COMMAND_TOPIC], self.mqtt_callback)
+                logger.info("MQTT客户端初始化成功")
             except Exception as e:
-                print(f"相机 {camera_instance.sn} 生成 {stream_type} 帧时发生错误: {e}")
-                break # 发生错误时退出生成器
-        print(f"视频流生成器已退出 (SN: {camera_instance.sn}, Type: {stream_type}).")
+                logger.error(f"MQTT客户端初始化失败: {e}")
+                self.enable_mqtt = False
+        
+        # Flask应用
+        self.app = Flask(__name__)
+        self._setup_flask_routes()
+        
+        # 初始化相机
+        self._initialize_cameras()
+        
+        logger.info(f"相机控制器初始化完成 - 检测到 {len(self.cameras)} 台相机")
 
-    @app.route('/video_feed_color/<sn>')
-    def video_feed_color(sn):
-        """提供指定序列号相机的彩色视频流。"""
-        cam = cameras.get(sn)
-        if cam and cam.running:
-            return Response(generate_frames_from_queue(cam, "color"), 
-                            mimetype='multipart/x-mixed-replace; boundary=frame')
-        return "Camera not found or not running", 404
-
-    @app.route('/video_feed_depth/<sn>')
-    def video_feed_depth(sn):
-        """提供指定序列号相机的深度视频流。"""
-        cam = cameras.get(sn)
-        if cam and cam.running:
-            return Response(generate_frames_from_queue(cam, "depth"), 
-                            mimetype='multipart/x-mixed-replace; boundary=frame')
-        return "Camera not found or not running", 404
-    
-    serial_numbers = find_camera_devices()
-    cameras = {} # 存储所有 Camera_D435i 实例的字典
-
-    if not serial_numbers:
-        print("未检测到任何 RealSense 设备。应用程序将以无视频流模式启动。")
-    else:
+    def _initialize_cameras(self):
+        """检测并初始化所有相机"""
+        serial_numbers = find_camera_devices()
+        
+        if not serial_numbers:
+            logger.warning("未检测到任何 RealSense 设备")
+            return
+        
         for sn in serial_numbers:
-            cam_instance = Camera_D435i(sn=sn)
-            if cam_instance.start_flow(): # 尝试启动流，如果失败则跳过此相机
-                cameras[sn] = cam_instance
+            cam_instance = CameraInstance(sn)
+            if cam_instance.start_flow():
+                self.cameras[sn] = cam_instance
+                logger.info(f"相机 {sn} 启动成功")
             else:
-                print(f"相机 {sn} 启动失败，将跳过。")
+                logger.error(f"相机 {sn} 启动失败")
 
-        if not cameras: # 如果所有相机都启动失败
-            print("所有检测到的 RealSense 设备启动失败。应用程序将以无视频流模式启动。")
+    def mqtt_callback(self, data):
+        """处理MQTT控制消息"""
+        try:
+            data_type = data.get("type")
+            message_data = data.get("data", {})
+            
+            logger.info(f"收到MQTT命令: {data_type}")
+            
+            if data_type == TransType.PREPARE:
+                # 开始录制
+                start_time = message_data.get("startTimestampMs")
+                end_time = message_data.get("endTimestampMs")
+                
+                for sn, camera in self.cameras.items():
+                    result = camera.start_recording(start_time, end_time)
+                    self.recording_cameras[sn] = {
+                        "start_time": start_time,
+                        "end_time": end_time,
+                        "status": "recording" if result else "failed"
+                    }
+                
+                # 发送反馈
+                if self.dap_client:
+                    self.dap_client.publish(DEFAULT_TOPIC, {"cameras": list(self.cameras.keys())}, TransType.PREPARE)
+                
+            elif data_type == TransType.END:
+                # 停止录制
+                end_time = message_data.get("endTimestampMs")
+                
+                for sn, camera in self.cameras.items():
+                    camera.stop_recording(end_time)
+                    if sn in self.recording_cameras:
+                        self.recording_cameras[sn]["end_time"] = end_time
+                        self.recording_cameras[sn]["status"] = "stopped"
+                
+                # 发送反馈
+                if self.dap_client:
+                    self.dap_client.publish(DEFAULT_TOPIC, {"end_time": end_time}, TransType.END)
+                    
+        except Exception as e:
+            logger.error(f"处理MQTT消息失败: {e}")
 
-    # 使用 atexit 注册清理函数，确保在 Flask 应用退出时停止所有相机流并清理资源
-    def cleanup_all_cameras():
-        print("应用程序退出中，停止所有相机流...")
-        for sn, cam in cameras.items():
+    def _setup_flask_routes(self):
+        """设置Flask路由"""
+        
+        @self.app.route('/')
+        def index():
+            """主页"""
+            camera_serials_js = str(list(self.cameras.keys())).replace("'", '"')
+            return render_template('index.html', camera_serials=camera_serials_js)
+
+        @self.app.route("/api/start_all_record", methods=["POST"])
+        def api_start_all_record():
+            """HTTP API: 开始所有相机的视频录制"""
+            results = {}
+            all_success = True
+            self.record_time = time.time()
+
+            for sn, cam in self.cameras.items():
+                result = cam.start_record(self.record_time + 1)
+                results[sn] = result
+                if not result["success"]:
+                    all_success = False
+            
+            if all_success:
+                logger.info("所有相机HTTP录制已开始")
+                return jsonify(r.Success(message="所有相机录制已开始。", data=results))
+            else:
+                logger.warning("部分相机HTTP录制启动失败")
+                return jsonify(r.Error(message="部分相机录制启动失败。", data=results))
+
+        @self.app.route("/api/stop_all_record", methods=["POST"])
+        def api_stop_all_record():
+            """HTTP API: 停止所有相机的视频录制"""
+            stop_time = self.record_time + 16 if self.record_time else time.time() + 1
+            results = {}
+
+            for sn, cam in self.cameras.items():
+                result = cam.stop_record(stop_time)
+                results[sn] = result
+
+            logger.info(f"已安排所有相机在 {stop_time:.3f} 停止录制")
+            return jsonify(r.Success(message=f"已安排所有相机在 {stop_time:.3f} 停止录制", data=results))
+
+
+        @self.app.route('/video_feed_color/<sn>')
+        def video_feed_color(sn):
+            """提供指定序列号相机的彩色视频流"""
+            cam = self.cameras.get(sn)
+            if cam and cam.running:
+                return Response(cam.get_stream("color"), 
+                                mimetype='multipart/x-mixed-replace; boundary=frame')
+            return "Camera not found or not running", 404
+
+        @self.app.route('/video_feed_depth/<sn>')
+        def video_feed_depth(sn):
+            """提供指定序列号相机的深度视频流"""
+            cam = self.cameras.get(sn)
+            if cam and cam.running:
+                return Response(cam.get_stream("depth"), 
+                                mimetype='multipart/x-mixed-replace; boundary=frame')
+            return "Camera not found or not running", 404
+
+        @self.app.route('/cameras')
+        def list_cameras():
+            """获取相机列表"""
+            camera_list = []
+            for sn, camera in self.cameras.items():
+                camera_list.append({
+                    "sn": sn,
+                    "running": camera.running,
+                    "recording": sn in self.recording_cameras or camera.recording,
+                    "mqtt_enabled": self.enable_mqtt
+                })
+            return jsonify({"cameras": camera_list})
+
+        @self.app.route('/video_stream')
+        def video_stream():
+            """通用视频流接口: /video_stream?sn=相机序列号&type=color|depth"""
+            sn = request.args.get('sn')
+            stream_type = request.args.get('type', 'color').lower()
+            
+            if not sn or sn not in self.cameras:
+                return jsonify({"error": "相机未找到"}), 404
+            
+            if stream_type not in ['color', 'depth']:
+                return jsonify({"error": "type 参数必须是 color 或 depth"}), 400
+            
+            camera = self.cameras[sn]
+            return Response(camera.get_stream(stream_type),
+                          mimetype='multipart/x-mixed-replace; boundary=frame')
+
+    def cleanup_all_cameras(self):
+        """清理所有相机资源"""
+        logger.info("应用程序退出中，停止所有相机流...")
+        for sn, cam in self.cameras.items():
             cam.stop_flow()
-        print("所有相机流已停止。")
-    atexit.register(cleanup_all_cameras)
+        logger.info("所有相机流已停止")
 
-    # 启动 Flask 应用
-    print("Flask 应用已启动。访问 http://127.0.0.1:5000")
-    # host='0.0.0.0' 使应用可以在外部访问，debug=False 适用于生产环境
-    app.run(debug=False, host='0.0.0.0', port=5000)
+    def run_server(self, host='0.0.0.0', port=5000, debug=False):
+        """启动Flask服务器"""
+        # 注册清理函数
+        atexit.register(self.cleanup_all_cameras)
+        
+        logger.info(f"启动HTTP服务器 - http://{host}:{port}")
+        logger.info(f"MQTT功能: {'启用' if self.enable_mqtt else '禁用'}")
+        self.app.run(host=host, port=port, debug=debug, threaded=True)
+
+
+if __name__ == '__main__':
+    # 启动集成相机控制器
+    controller = CameraController(enable_mqtt=True)
+    controller.run_server()
