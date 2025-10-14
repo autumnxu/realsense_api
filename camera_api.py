@@ -20,7 +20,7 @@ from trans import TransType
 from config import DEFAULT_TOPIC, COMMAND_TOPIC, UPLOAD_URL
 from log import create_logger
 from utils import get_current_timestamp_ms
-from upload_data import upload_video_list, UploadVideoParam
+from upload_data import upload, UploadVideoParam
 
 # 创建日志器
 logger = create_logger(__name__, "CameraAPI")
@@ -114,44 +114,23 @@ class CameraController:
     # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
     def _upload_video_file(self):
         """上传视频文件到后端"""
-        video_list = []
         # 获取所有本地本次录制视频路径
         for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
-            if hasattr(cam, 'full_color_path') and hasattr(cam, 'full_depth_path'):
-                # 只有当文件存在时才添加到上传列表
-                if cam.full_color_path and os.path.exists(cam.full_color_path):
-                    video_list.append(
-                        UploadVideoParam(
-                            file_path=cam.full_color_path,
-                            thId=self.taskHistoryId,
-                            videoType="RGB",
-                            perspective=cam.perspective
-                        )
-                    )
-                if cam.full_depth_path and os.path.exists(cam.full_depth_path):
-                    video_list.append(
-                        UploadVideoParam(
-                            file_path=cam.full_depth_path,
-                            thId=self.taskHistoryId,
-                            videoType="Depth",
-                            perspective=cam.perspective
-                        )
-                    )
-        
-        # 只有当有文件需要上传时才执行上传操作
-        if video_list:
-            try:
-                response = upload_video_list(
-                    video_list=video_list,
-                    server_url=UPLOAD_URL,
-                    # headers={'Authorization': 'Bearer your-token'}  # 可选
+            if cam.full_color_path and os.path.exists(cam.full_color_path):
+                upload(UploadVideoParam(
+                        file_path=cam.full_color_path,
+                        thId=self.taskHistoryId,
+                        videoType="RGB",
+                        perspective=cam.perspective), UPLOAD_URL
                 )
-                print(response.status_code)
-                print(response.text)
-            except Exception as e:
-                logger.error(f"上传视频文件失败: {e}")
-        else:
-            logger.info("没有视频文件需要上传")
+            if cam.full_depth_path and os.path.exists(cam.full_depth_path):
+                upload(UploadVideoParam(
+                        file_path=cam.full_depth_path,
+                        thId=self.taskHistoryId,
+                        videoType="Depth",
+                        perspective=cam.perspective
+                    ), UPLOAD_URL
+                )
 
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
