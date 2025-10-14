@@ -121,14 +121,14 @@ class Trans:
     # 接收到消息事件回调
     def on_message(self, client, userdata, message, properties=None):
         topic = message.topic
-        if topic != config.COMMAND_TOPIC:
-            logger.error(f"未知topic:{topic}")
-            return
+        # if topic != config.COMMAND_TOPIC:
+        #     logger.error(f"未知topic:{topic}")
+        #     return
         content = message.payload.decode("utf-8")
         data = json.loads(content)
-        if data["action"] != TransAction.CONTROL:
-            logger.error("Action is not valid.")
-            return
+        # if data["action"] != TransAction.CONTROL:
+        #     logger.error("Action is not valid.")
+        #     return
         data_type = data["type"]
         if data_type not in TransType.get_attrs():
             logger.error(f"未知数据类型:{data_type}")
@@ -141,6 +141,7 @@ class Trans:
                 type=TransType.STATUS
             )
         else:
+            data["topic"] = topic
             self.callback_func(data)
 
     # 数据传输服务断开事件回调

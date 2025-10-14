@@ -10,19 +10,7 @@ import datetime
 import os
 
 def create_logger(module_name, logfile_name):
-    """
-    创建日志记录器，支持文件和控制台输出
-    
-    Args:
-        module_name: 模块名称
-        logfile_name: 日志文件名前缀
-        
-    Returns:
-        logger: 配置好的日志记录器
-    """
-    # 获取当前脚本所在目录，确保logs目录在项目根目录下
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    log_dir = os.path.join(script_dir, 'logs')
+    log_dir = os.path.expanduser('./logs')
     if not os.path.exists(log_dir):
         os.makedirs(log_dir)
     # 获取当前日期

@@ -1,9 +1,10 @@
 """
-@project: DAS (数据采集平台) - 相机系统集成版
-@author: pengjie, yurun
+@project: DAS (数据采集平台)
+@author: pengjie
 @file: dap_client.py
-@desc: 数据采集平台数据传输服务 Python SDK 数据采集客户端 - 集成相机控制系统
-@date: 2025:09:14
+@desc: 数据采集平台数据传输服务 Python SDK 数据采集客户端
+@date: 2025:08:24 14:23:05
+@version: 1.0.1
 """
 
 import threading
@@ -15,10 +16,6 @@ from config import DEFAULT_TOPIC
 
 # 数据采集客户端
 class DAPClient:
-    """
-    DAS数据采集客户端
-    功能: MQTT通信、数据发布订阅
-    """
     def __init__(
         self, client_id, client_secret, sub_topic_list=None, callback_func=None
     ):
@@ -30,41 +27,94 @@ class DAPClient:
         self.client_thread.daemon = True
         self.client_thread.start()
 
+    # 创建数据传输客户端
     def create_trans_client(
         self, client_id, client_secret, sub_topic_list, callback_func
     ):
-        """创建数据传输客户端"""
         self.trans_client = Trans(
             client_id, client_secret, sub_topic_list, callback_func
         )
 
+    # 发送数据
     def publish(self, topic, data, type=TransType.DATA):
-        """发送数据"""
-        if self.trans_client:
-            self.trans_client.publish(topic, data, type)
-
-    def wait_for_connection(self, timeout=10):
-        """等待连接建立"""
-        start_time = time.time()
-        while not (self.trans_client and self.trans_client.connected):
-            if time.time() - start_time > timeout:
-                return False
-            time.sleep(0.1)
-        return True
+        self.trans_client.publish(topic, data, type)
 
 
-# 使用示例 - 控制端
+# 使用示例
+# 测试数据通道数据传输
+class SysTestDataTrans:
+    def __init__(self):
+        self.dap_client = DAPClient("test", None, [], self.callback)
+        self.startTimestampMs = None
+        self.endTimestampMs = None
+        self.i = 0
+        self.taskHistoryId = None
+        self.send_data_thread = threading.Thread(target=self.send_data)
+        self.send_data_thread.daemon = True
+        self.send_data_thread.start()
+
+    def callback(self, data):
+        data_type = data["type"]
+        if data_type == TransType.PREPARE:
+            self.startTimestampMs = data["data"]["startTimestampMs"]
+            if "endTimestampMs" in data["data"]:
+                self.endTimestampMs = data["data"]["endTimestampMs"]
+        elif data_type == TransType.END:
+            self.endTimestampMs = data["data"]["endTimestampMs"]
+
+    def send_data_flag(self):
+        if self.startTimestampMs is None:
+            return False
+        current_timestamp_ms = get_current_timestamp_ms()
+        if (
+            self.startTimestampMs is not None
+            and current_timestamp_ms > self.startTimestampMs
+            and self.endTimestampMs is None
+        ):
+            return True
+        if (
+            self.startTimestampMs is not None
+            and current_timestamp_ms > self.startTimestampMs
+            and self.endTimestampMs is not None
+            and current_timestamp_ms < self.endTimestampMs
+        ):
+            return True
+        if self.startTimestampMs is not None and self.endTimestampMs is not None and get_current_timestamp_ms() >= self.endTimestampMs:
+            self.dap_client.publish(DEFAULT_TOPIC, self.create_data(), type=TransType.END)
+            self.startTimestampMs = None
+            self.endTimestampMs = None
+            self.i = 0
+            self.taskHistoryId = None
+            return False
+        return False
+
+    # 生产数据
+    def create_data(self):
+        self.i = self.i + 1
+        test_decimal = self.i + 0.000001
+        return {
+            "i": self.i,
+            "timestampMs": get_current_timestamp_ms(),
+            "testStr": "testStr" + str(self.i),
+            "testNumber": self.i,
+            "testDecimal": test_decimal,
+            "testPose": Pose(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7).__dict__,
+            "taskHistoryId": self.taskHistoryId
+        }
+
+    def send_data(self):
+        while True:
+            if self.send_data_flag():
+                self.dap_client.publish(DEFAULT_TOPIC, self.create_data())
+            time.sleep(0.03)
+
+# 相机控制示例
 class CameraControlExample:
     """相机控制示例 - 发送 MQTT 控制命令"""
     def __init__(self):
         self.dap_client = DAPClient("camera_control_example", None, [], None)
     
     def start_recording(self, duration_seconds=10):
-        """开始录制"""
-        if not self.dap_client.wait_for_connection():
-            print("❌ MQTT连接失败，无法发送录制命令")
-            return
-            
         current_time = get_current_timestamp_ms()
         start_time = current_time + 2000  # 2秒后开始
         end_time = start_time + (duration_seconds * 1000)  # 结束时间
@@ -81,9 +131,6 @@ class CameraControlExample:
     
     def start_continuous_recording(self):
         """开始持续录制"""
-        if not self.dap_client.wait_for_connection():
-            print("❌ MQTT连接失败，无法发送录制命令")
-            return
             
         current_time = get_current_timestamp_ms()
         start_time = current_time + 2000
@@ -99,12 +146,14 @@ class CameraControlExample:
     
     def stop_recording(self):
         """停止录制"""
-        if not self.dap_client.wait_for_connection():
-            print("❌ MQTT连接失败，无法发送停止命令")
-            return
             
         end_time = get_current_timestamp_ms() + 1000
         end_data = {"endTimestampMs": end_time}
         
         self.dap_client.publish("/sys/camera/command", end_data, TransType.END)
         print("📤 发送停止录制命令")
+
+if __name__ == "__main__":
+    SysTestDataTrans()
+    while True:
+        pass
