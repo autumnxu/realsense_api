@@ -139,3 +139,6 @@ cython_debug/
 
 # 大型文件
 ./Intel.RealSense.SDK-WIN10-2.56.5.9235.exe
+
+# 资源文件
+static/
