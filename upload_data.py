@@ -1,4 +1,6 @@
+import os
 import requests
+import traceback
 from requests_toolbelt.multipart.encoder import MultipartEncoder
 
 class UploadVideoParam:
@@ -78,3 +80,26 @@ def upload_video_list(video_list, server_url, headers=None):
         # 确保所有文件都被关闭
         for f in opened_files:
             f.close()
+
+
+if __name__ == '__main__':
+    # 示例用法 
+    video_list = [
+        UploadVideoParam('static/videoStreams/RGB_317422075656_1760426887073.mp4', 123, 'RGB', 1),
+        UploadVideoParam('static/videoStreams/Depth_317422075656_1760426887073.mp4', 123, 'Deoth', 1),
+    ]
+    if video_list:
+        try:
+            response = upload_video_list(
+                video_list=video_list,
+                server_url="http://192.168.10.46:8086/sys/web/task/uploadVideo",
+                # headers={'Authorization': 'Bearer your-token'}  # 可选
+            )
+            print(response.status_code)
+            print(response.text)
+        except Exception as e:
+            print(f"上传视频文件失败: {e}")
+            # 修改: 使用 traceback.print_exc() 显示完整堆栈跟踪
+            traceback.print_exc()
+    else:
+        print("没有视频文件需要上传")

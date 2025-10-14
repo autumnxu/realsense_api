@@ -5,7 +5,7 @@
     @desc: 数据采集平台数据传输服务 Python SDK 配置参数
     @date: 2025:08:22 14:23:05
 """
-BROKER = "localhost"
+BROKER = "192.168.10.51"
 BROKER_PORT = 1883
 QOS_1 = 1
 QOS_2 = 2
@@ -16,4 +16,6 @@ COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
 
 # 后台上传目录
-UPLOAD_URL = "/sys/web/task/uploadVideo"
+UPLOAD_URL = "192.168.10.46"
+UPLOAD_PORT = 8086
+UPLOAD_ADD = "/sys/web/task/uploadVideo"

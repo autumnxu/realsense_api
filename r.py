@@ -9,6 +9,6 @@ class ResponseUtil:
         """生成成功响应。"""
         return {"code": code, "message": message, "data": data}
 
-    def Error(self, message="Error", code=500):
-        """生成错误响应。"""
-        return {"code": code, "message": message, "data": None}
+    def Error(self, message="Error", code=500, data=None):
+        """生成错误响应，支持返回错误时的附加数据（如失败详情）"""
+        return {"code": code, "message": message, "data": data}

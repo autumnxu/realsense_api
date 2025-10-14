@@ -270,8 +270,8 @@ class CameraInstance:
         self.full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp}.mp4')
         self.full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp}.mp4')
 
-        self.outVedio_RGB = cv2.VideoWriter(full_color_path, self.fourcc, fps, (width, height))
-        self.outVedio_Depth = cv2.VideoWriter(full_depth_path, self.fourcc, fps, (width, height))
+        self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, self.fourcc, fps, (width, height))
+        self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, self.fourcc, fps, (width, height))
 
         if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
             return {"success": False, "message": "无法打开视频文件进行写入"}
@@ -290,7 +290,7 @@ class CameraInstance:
             delay = max(0, start_at - time.time())
             threading.Timer(delay, delayed_start).start()
 
-        logger.info(f"相机 {self.sn} 已准备录制到 {full_color_path}, {full_depth_path}")
+        logger.info(f"相机 {self.sn} 已准备录制到 {self.full_color_path}, {self.full_depth_path}")
         return {"success": True, "record_time": self.record_time}
 
     def stop_record(self, stop_time=None):
@@ -331,13 +331,13 @@ class CameraInstance:
             fourcc = cv2.VideoWriter_fourcc(*'H264')
             timestamp_str = str(start_timestamp)
             
-            rgb_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp_str}.mp4')
-            depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp_str}.mp4')
+            self.full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp_str}.mp4')
+            self.full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp_str}.mp4')
             
             frame_width, frame_height = 640, 480
             
-            self.outVedio_RGB = cv2.VideoWriter(rgb_path, fourcc, 30, (frame_width, frame_height))
-            self.outVedio_Depth = cv2.VideoWriter(depth_path, fourcc, 30, (frame_width, frame_height))
+            self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, fourcc, 30, (frame_width, frame_height))
+            self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, fourcc, 30, (frame_width, frame_height))
             
             if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
                 logger.error(f"VideoWriter 创建失败")

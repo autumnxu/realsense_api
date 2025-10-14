@@ -89,7 +89,7 @@ class CameraController:
     #     for sn, cam in self.recording_cameras.values():
     #         video_list.append(
     #             UploadVideoParam(
-    #                 file_path=cam.outVedio_RGB,
+    #                 file_path=cam.full_color_path,
     #                 thId=self.taskHistoryId,
     #                 videoType="RGB",
     #                 perspective=cam.perspective
@@ -97,7 +97,7 @@ class CameraController:
     #         )
     #         video_list.append(
     #             UploadVideoParam(
-    #                 file_path=cam.outVedio_Depth,
+    #                 file_path=cam.full_depth_path,
     #                 thId=self.taskHistoryId,
     #                 videoType="Depth",
     #                 perspective=cam.perspective
@@ -117,21 +117,21 @@ class CameraController:
         video_list = []
         # 获取所有本地本次录制视频路径
         for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
-            if hasattr(cam, 'outVedio_RGB') and hasattr(cam, 'outVedio_Depth'):
+            if hasattr(cam, 'full_color_path') and hasattr(cam, 'full_depth_path'):
                 # 只有当文件存在时才添加到上传列表
-                if cam.outVedio_RGB and os.path.exists(cam.outVedio_RGB):
+                if cam.full_color_path and os.path.exists(cam.full_color_path):
                     video_list.append(
                         UploadVideoParam(
-                            file_path=cam.outVedio_RGB,
+                            file_path=cam.full_color_path,
                             thId=self.taskHistoryId,
                             videoType="RGB",
                             perspective=cam.perspective
                         )
                     )
-                if cam.outVedio_Depth and os.path.exists(cam.outVedio_Depth):
+                if cam.full_depth_path and os.path.exists(cam.full_depth_path):
                     video_list.append(
                         UploadVideoParam(
-                            file_path=cam.outVedio_Depth,
+                            file_path=cam.full_depth_path,
                             thId=self.taskHistoryId,
                             videoType="Depth",
                             perspective=cam.perspective
@@ -143,7 +143,7 @@ class CameraController:
             try:
                 response = upload_video_list(
                     video_list=video_list,
-                    server_url=config.UPLOAD_URL,
+                    server_url=UPLOAD_URL,
                     # headers={'Authorization': 'Bearer your-token'}  # 可选
                 )
                 print(response.status_code)
@@ -290,17 +290,22 @@ class CameraController:
 
         @self.app.route('/video_stream')
         def video_stream():
-            """通用视频流接口: /video_stream?sn=相机序列号&type=color|depth"""
+            """通用视频流接口: /video_stream?sn=相机序列号&type=color|depth&perspective=1|2|3"""
             sn = request.args.get('sn')
-            stream_type = request.args.get('type', 'color').lower()
+            stream_type = request.args.get('type').lower()
+            perspective = request.args.get('perspective')
             
             if not sn or sn not in self.cameras:
                 return jsonify({"error": "相机未找到"}), 404
             
             if stream_type not in ['color', 'depth']:
                 return jsonify({"error": "type 参数必须是 color 或 depth"}), 400
+
+            if perspective not in [1, 2, 3]:
+                return jsonify({"error": "perspective 参数必须是 1、2 或 3"}), 400
             
             camera = self.cameras[sn]
+            self.cameras[sn].perspective = perspective
             return Response(camera.get_stream(stream_type),
                           mimetype='multipart/x-mixed-replace; boundary=frame')
 
