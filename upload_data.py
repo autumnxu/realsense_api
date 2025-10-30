@@ -41,7 +41,7 @@ if __name__ == '__main__':
             response = upload(
                 upp,
                 # url="http://192.168.10.46:8086/sys/upload/uploadFile",
-                url="http://192.168.10.46:8086/sys/web/task/uploadVideo",
+                url="http://192.168.10.113:8086/sys/web/task/uploadVideo",
                 # headers={'Authorization': 'Bearer your-token'}  # 可选
             )
         except Exception as e:

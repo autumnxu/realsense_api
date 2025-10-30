@@ -83,6 +83,9 @@ class CameraController:
     # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
     def _upload_video_file(self):
         """上传视频文件到后端"""
+
+        logger.info(f"hit _upload_video_file")
+
         # 获取所有本地本次录制视频路径
         for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
             if cam.full_color_path and os.path.exists(cam.full_color_path):
@@ -92,6 +95,8 @@ class CameraController:
                         videoType="RGB",
                         perspective=cam.perspective), UPLOAD_URL
                 )
+
+                logger.info(f"color _upload_video_file {sn} at file path {cam.full_color_path} with file size: {os.path.getsize(cam.full_color_path)} bytes ")
             if cam.full_depth_path and os.path.exists(cam.full_depth_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_depth_path,
@@ -100,6 +105,7 @@ class CameraController:
                         perspective=cam.perspective
                     ), UPLOAD_URL
                 )
+                logger.info(f"depth _upload_video_file {sn} at file path {cam.full_depth_path} with file size: {os.path.getsize(cam.full_depth_path)} bytes ")
 
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
@@ -127,6 +133,7 @@ class CameraController:
             
             if data_type == TransType.PREPARE:
                 # 开始录制
+                
                 start_time = message_data.get("startTimestampMs")
                 end_time = message_data.get("endTimestampMs")
                 self.thId = message_data.get("thId")
@@ -138,10 +145,11 @@ class CameraController:
                         "end_time": end_time,
                         "status": "recording" if result else "failed"
                     }
-                
+                logger.info(f"recording at {start_time}")
                 # 发送反馈
                 if self.dap_client:
                     self.dap_client.publish(DEFAULT_TOPIC, {"cameras": list(self.cameras.keys())}, TransType.PREPARE)
+                    logger.info(f"prepare's response sent")
                 
             elif data_type == TransType.END:
                 # 停止录制
@@ -152,11 +160,12 @@ class CameraController:
                     if sn in self.recording_cameras:
                         self.recording_cameras[sn]["end_time"] = end_time
                         self.recording_cameras[sn]["status"] = "stopped"
-                
+                logger.info(f"recording stop {end_time}")
                 # 发送反馈
                 if self.dap_client:
                     self.dap_client.publish(DEFAULT_TOPIC, {"end_time": end_time}, TransType.END)
                     self._upload_video_file()
+                    logger.info(f"uploaded already")
                     
         except Exception as e:
             logger.error(f"处理MQTT消息失败: {e}")

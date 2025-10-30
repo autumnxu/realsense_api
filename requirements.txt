@@ -7,3 +7,4 @@ flask
 
 # MQTT 通信依赖
 paho-mqtt
+requests-toolbelt

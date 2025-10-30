@@ -143,6 +143,8 @@ class CameraInstance:
                     
                     # 状态转换逻辑
                     if should_record_now and not self.recording:
+
+                        # logger.info(f"# 状态转换逻辑if should_record_now and not self.recording:")
                         # 应该开始录制但当前未录制
                         self.recording = True
                         actual_start_time = get_current_timestamp_ms()
@@ -358,6 +360,7 @@ class CameraInstance:
     def _stop_recording_internal(self):
         """内部停止录制方法"""
         # 显示统计信息
+        logger.info(f"_stop_recording_internal")
         rgb_frames = self.frame_counts["rgb"]
         depth_frames = self.frame_counts["depth"]
         expected_frames = 0
