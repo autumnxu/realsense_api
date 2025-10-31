@@ -88,6 +88,9 @@ class CameraController:
 
         # 获取所有本地本次录制视频路径
         for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
+            # 添加：首先判断录制资源是否释放，然后再上传
+            while cam.outVedio_RGB is not None or cam.outVedio_Depth is not None:
+                time.sleep(0.05)
             if cam.full_color_path and os.path.exists(cam.full_color_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_color_path,
@@ -106,7 +109,8 @@ class CameraController:
                     ), UPLOAD_URL
                 )
                 logger.info(f"depth _upload_video_file {sn} at file path {cam.full_depth_path} with file size: {os.path.getsize(cam.full_depth_path)} bytes ")
-
+            # time.sleep(1)
+            
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
         serial_numbers = find_camera_devices()
@@ -164,6 +168,8 @@ class CameraController:
                 # 发送反馈
                 if self.dap_client:
                     self.dap_client.publish(DEFAULT_TOPIC, {"end_time": end_time}, TransType.END)
+                    #time.sleep(5)
+                    # 这里需要添加等待视频完全写入后的代码
                     self._upload_video_file()
                     logger.info(f"uploaded already")
                     
