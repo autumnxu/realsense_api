@@ -10,7 +10,7 @@ BROKER_PORT = 1883
 QOS_1 = 1
 QOS_2 = 2
 # 系统分配的topic
-DEFAULT_TOPIC = "/consumer/camera"
+DEFAULT_TOPIC = "/sys/camera"
 # 命令交互的topic
 COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"

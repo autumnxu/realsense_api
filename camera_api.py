@@ -64,7 +64,7 @@ class CameraController:
         self.dap_client = None
         if self.enable_mqtt:
             try:
-                self.dap_client = DAPClient("camera_controller", None, [COMMAND_TOPIC], self.mqtt_callback)
+                self.dap_client = DAPClient("camera_controller1", None, [COMMAND_TOPIC], self.mqtt_callback)
                 self.thId = -1   
                 logger.info("MQTT客户端初始化成功")
             except Exception as e:
