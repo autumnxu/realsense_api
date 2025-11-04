@@ -14,7 +14,15 @@ DEFAULT_TOPIC = "/sys/camera"
 # 命令交互的topic
 COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
+CHUNK_SIZE = 10*1024*1024 # per discussion on 11/3
+MAX_SIZE = 300*1024*1024 # the max at java is 500 MB
+JAVA_IP = "192.168.10.9"
+JAVA_PORT = "8086"
+LOGIN_USER = "admin"
+LOGIN_PASS = "admin"
 
 # 后台上传目录
-UPLOAD_URL = "http://192.168.10.9:8086/sys/web/task/uploadVideo"
-# UPLOAD_URL = "http://192.168.10.46:8086/sys/upload/uploadFile"
+UPLOAD_URL = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/uploadVideo"
+CHUNK_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/chunkUpload"
+CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/checkChunks"
+# UPLOAD_URL = "http://192.168.10.46:8086/sys/upload/uploadFile"C
