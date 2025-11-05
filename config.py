@@ -16,13 +16,21 @@ COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
 CHUNK_SIZE = 10*1024*1024 # per discussion on 11/3
 MAX_SIZE = 300*1024*1024 # the max at java is 500 MB
-JAVA_IP = "192.168.10.9"
+JAVA_IP = "192.168.10.113"
 JAVA_PORT = "8086"
 LOGIN_USER = "admin"
 LOGIN_PASS = "admin"
-
+MQTT_CLIENT_ID = "camera_controller1"
 # 后台上传目录
-UPLOAD_URL = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/uploadVideo"
+COMPATIBLE_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/uploadVideo"
+UPLOAD_URL = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/fileUpload" 
 CHUNK_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/chunkUpload"
-CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/checkChunks"
-# UPLOAD_URL = "http://192.168.10.46:8086/sys/upload/uploadFile"C
+CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/checkFileChunkExists"  
+COMPATIBLE_CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/checkChunks"
+# UPLOAD_URL = "http://192.168.10.46:8086/sys/upload/uploadFile"
+FILE_CONFIRM =  f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/fileConfirm"
+RESET_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web"
+
+FPS = 30
+WIDTH = 640
+HEIGHT = 480

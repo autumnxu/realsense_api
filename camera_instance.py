@@ -15,6 +15,10 @@ import threading
 import time
 from utils import get_current_timestamp_ms
 from log import create_logger
+from config import HEIGHT, FPS, WIDTH
+import h5py 
+import json
+import time
 
 # 创建相机实例专用日志器
 logger = create_logger(__name__, "CameraInstance")
@@ -27,7 +31,7 @@ class CameraInstance:
     """
     def __init__(self, sn, show_window=False):
         self.sn = sn
-        self.perspective = -1
+        #self.perspective = -1
         self.show_window = show_window
         self.running = False
         self.recording = False
@@ -53,7 +57,12 @@ class CameraInstance:
         self.outVedio_Depth = None
         self.color_filename = None
         self.depth_filename = None
-        
+
+        self.depth_h5_file = None
+        self.depth_h5_dataset = None
+        self.depth_h5_timestamps = None
+        self.h5_frame_index = 0
+        self.full_h5_path = None
         # 统计信息
         self.frame_counts = {"rgb": 0, "depth": 0}
         
@@ -67,8 +76,8 @@ class CameraInstance:
         try:
             logger.info(f"尝试启动相机 {self.sn} 流...")
             self.config.enable_device(self.sn)
-            self.config.enable_stream(rs.stream.color, 640, 480, rs.format.bgr8, 30)
-            self.config.enable_stream(rs.stream.depth, 640, 480, rs.format.z16, 30)
+            self.config.enable_stream(rs.stream.color, WIDTH, HEIGHT, rs.format.bgr8, FPS)
+            self.config.enable_stream(rs.stream.depth, WIDTH, HEIGHT, rs.format.z16, FPS)
             
             self.pipeline.start(self.config)
             self.running = True
@@ -169,7 +178,25 @@ class CameraInstance:
                 # 录制帧数据
                 if self.recording:
                     self._record_frames(color_image, depth_colormap)
-                    
+                    if self.depth_h5_dataset is not None and self.depth_h5_file is not None:
+                        try:
+                            self.depth_h5_dataset.resize((self.h5_frame_index + 1, 480, 640))
+                            self.depth_h5_dataset[self.h5_frame_index] = depth_image.astype(np.uint16)
+                            
+
+                            ts = time.time()
+                            self.depth_h5_timestamps.resize((self.h5_frame_index + 1,))
+                            self.depth_h5_timestamps[self.h5_frame_index] = ts
+                            
+                            self.h5_frame_index += 1
+                            
+                            if self.h5_frame_index % 100 == 0:
+                                self.depth_h5_file.flush()
+                                logger.info(f"HDF5 depth frame at {self.h5_frame_index}")
+                        except Exception as e:
+                            logger.error(f"HDF5 write error: {e}")
+
+                                        
                 # 实时显示
                 if self.show_window:
                     cv2.imshow(f"Color {self.sn}", color_image)
@@ -258,8 +285,7 @@ class CameraInstance:
         if self._record_flag:
             return {"success": False, "message": f"相机 {self.sn} 已在录制"}
 
-        fps, width, height = 30, 640, 480
-        
+       
         # 使用绝对路径，确保录制文件保存在dap-camera目录内
         script_dir = os.path.dirname(os.path.abspath(__file__))
         video_dir = os.path.join(script_dir, 'static', 'videoStreams')
@@ -271,10 +297,11 @@ class CameraInstance:
 
         self.full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp}.mp4')
         self.full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp}.mp4')
+        self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, self.fourcc, FPS, (WIDTH, HEIGHT))
+        self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, self.fourcc, FPS, (WIDTH, HEIGHT))
 
-        self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, self.fourcc, fps, (width, height))
-        self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, self.fourcc, fps, (width, height))
-
+        self._init_h5_writer(timestamp)
+        
         if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
             return {"success": False, "message": "无法打开视频文件进行写入"}
 
@@ -294,6 +321,32 @@ class CameraInstance:
 
         logger.info(f"相机 {self.sn} 已准备录制到 {self.full_color_path}, {self.full_depth_path}")
         return {"success": True, "record_time": self.record_time}
+
+    def _init_h5_writer(self, timestamp_ms):
+        try:
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            video_dir = os.path.join(script_dir, 'static', 'videoStreams')
+            os.makedirs(video_dir, exist_ok=True)
+            
+            h5_path = os.path.join(video_dir, f"Depth_{self.sn}_{timestamp_ms}.h5")
+            self.full_h5_path = h5_path
+            self.depth_h5_file = h5py.File(h5_path, 'w')
+            
+
+            self.depth_h5_dataset = self.depth_h5_file.create_dataset(
+                'depth_raw', shape=(0, HEIGHT, WIDTH), maxshape=(None, HEIGHT, WIDTH),
+                dtype=np.uint16, chunks=(1, HEIGHT, WIDTH), compression='gzip', compression_opts=4
+            )
+            self.depth_h5_timestamps = self.depth_h5_file.create_dataset(
+                'timestamps', shape=(0,), maxshape=(None,), dtype=np.float64,
+                chunks=(1024,), compression='gzip', compression_opts=4
+            )
+            self.h5_frame_index = 0
+            
+            logger.info(f"HDF5 depth file initialized: {h5_path}")
+        except Exception as e:
+            logger.error(f"HDF5 depth file failed to initialized: {e}")
+
 
     def stop_record(self, stop_time=None):
         """停止录制 - HTTP API模式"""
@@ -336,11 +389,10 @@ class CameraInstance:
             self.full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp_str}.mp4')
             self.full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp_str}.mp4')
             
-            frame_width, frame_height = 640, 480
-            
-            self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, fourcc, 30, (frame_width, frame_height))
-            self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, fourcc, 30, (frame_width, frame_height))
-            
+
+            self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, fourcc, 30, (WIDTH, HEIGHT))
+            self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, fourcc, 30, (WIDTH, HEIGHT))
+            self._init_h5_writer(start_timestamp)
             if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
                 logger.error(f"VideoWriter 创建失败")
                 return False
@@ -356,11 +408,10 @@ class CameraInstance:
         """停止录制 - MQTT模式"""
         if end_timestamp:
             self.end_timestamp = end_timestamp
-
+    #!!!!!
     def _stop_recording_internal(self):
         """内部停止录制方法"""
         # 显示统计信息
-        logger.info(f"_stop_recording_internal")
         rgb_frames = self.frame_counts["rgb"]
         depth_frames = self.frame_counts["depth"]
         expected_frames = 0
@@ -385,6 +436,18 @@ class CameraInstance:
             self.outVedio_Depth.release()
             self.outVedio_Depth = None
             
+        if self.depth_h5_file:
+            try:
+                self.depth_h5_file.flush()
+                self.depth_h5_file.close()
+                logger.info(f"HDF5 file closed -- {self.h5_frame_index} frame in total")
+            except Exception as e:
+                logger.error(f"failed to close HDF5 file: {e}")
+            finally:
+                self.depth_h5_file = None
+                self.depth_h5_dataset = None
+                self.depth_h5_timestamps = None
+                self.h5_frame_index = 0
         # 重置统计信息
         self.frame_counts = {"rgb": 0, "depth": 0}
         

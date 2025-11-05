@@ -2,7 +2,7 @@ import os
 import requests
 import traceback
 from requests_toolbelt.multipart.encoder import MultipartEncoder
-from config import CHUNK_SIZE, JAVA_PORT, JAVA_IP, LOGIN_PASS, LOGIN_USER, CHUNK_UPLOAD, CHECK_CHUNK, UPLOAD_URL, MAX_SIZE
+from config import CHUNK_SIZE, JAVA_PORT, JAVA_IP, LOGIN_PASS, LOGIN_USER, CHUNK_UPLOAD, CHECK_CHUNK, UPLOAD_URL, MAX_SIZE, DEFAULT_TOPIC, COMPATIBLE_UPLOAD, COMPATIBLE_CHECK_CHUNK
 from log import create_logger
 import json
 
@@ -12,20 +12,20 @@ class UploadVideoParam:
     """
     视频上传参数类
     """
-    def __init__(self, file_path, thId, videoType, perspective):
+    def __init__(self, file_path, thId, videoType, serial):
         """
         初始化上传参数
         
         Args:
             file_path (str): 本地文件路径
             thId (int): 任务历史ID
-            videoType (str): 视频类型 "RGB" 或 "DEPTH"
-            perspective (int): 视角 1, 2, 3
+            videoType (str): 视频类型 "rgb" 或 "depth"
         """
         self.file_path = file_path      # 本地文件路径
         self.thId = thId                # int
         self.videoType = videoType      # "RGB" or "DEPTH"
-        self.perspective = perspective  # 1, 2, 3
+        self.serial = serial
+        #self.perspective = perspective  # 1, 2, 3
 
 '''
 def upload(videoparam :UploadVideoParam, url):
@@ -72,36 +72,70 @@ def get_token(login_url, username, password):
         return None
 
 
-def upload(videoparam :UploadVideoParam, url):
+def upload(videoparam :UploadVideoParam):
 
     token = get_token(f"http://{JAVA_IP}:{JAVA_PORT}/sys/login", LOGIN_USER, LOGIN_PASS)
     file_size = os.path.getsize(videoparam.file_path)
     
+    # the prior paths for the ease of frontend 
+    
     if file_size <= MAX_SIZE:
-        logger.info(f"Uploading small file {videoparam.file_path} ({file_size} bytes)")
-        upload_single(videoparam, UPLOAD_URL)
+        logger.info(f"Uploading compatible small file {videoparam.file_path} ({file_size} bytes)")
+        upload_single(videoparam, COMPATIBLE_UPLOAD, token)
     else:
-        logger.info(f"Uploading large file {videoparam.file_path} ({file_size} bytes) in chunks")
+        logger.info(f"Uploading compatible large file {videoparam.file_path} ({file_size} bytes) in chunks")
+        upload_chunked(videoparam, CHUNK_UPLOAD, COMPATIBLE_CHECK_CHUNK, token)
+    
+    # formatting the same as beijing
+    if file_size <= MAX_SIZE:
+        logger.info(f"Uploading nas pipeline small file {videoparam.file_path} ({file_size} bytes)")
+        upload_single(videoparam, UPLOAD_URL, token)
+    else:
+        logger.info(f"Uploading nas pipeline large file {videoparam.file_path} ({file_size} bytes) in chunks")
         upload_chunked(videoparam, CHUNK_UPLOAD, CHECK_CHUNK, token)
 
 
-def upload_single(videoparam, url):
+def upload_single(videoparam, url, token):
     file_name = os.path.basename(videoparam.file_path)
+    headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
     #file_size = os.path.getsize(videoparam.file_path)
-    
     with open(videoparam.file_path, 'rb') as f:
         files = {"file": f}
-        data = {
-            "thId": videoparam.thId,
-            "videoType": videoparam.videoType,
-            "perspective": videoparam.perspective
-        }
-        #logger.info(f"Uploading {file_name} ({file_size} bytes) in one shot")
-        response = requests.post(url, files=files, data=data)
-        if response.ok:
-            logger.info(f"Upload successful: {response.text}")
-        else:
-            logger.error(f"Upload failed with status {response.status_code}: {response.text}")
+        if (url == UPLOAD_URL):
+            data = {
+                #"file" : f,
+                "uploadType" : "single",
+                "thId": videoparam.thId,
+                #"videoType": videoparam.videoType,
+                "topic" : DEFAULT_TOPIC,
+                "sn" : videoparam.serial,
+                "fileType" : os.path.splitext(videoparam.file_path)[1][1:],
+                "filePrefix":  videoparam.videoType,
+                "totalSize" : os.path.getsize(videoparam.file_path)
+                #"perspective": videoparam.perspective
+            }
+            
+            #logger.info(f"Uploading {file_name} ({file_size} bytes) in one shot")
+            response = requests.post(url, files=files, data=data) #  headers=headers
+            #print(response.request.body)
+            if response.ok and response.json().get("code") == 0: 
+                logger.info(f"nas pipeline single upload successful: {response.text}")
+            else:
+                logger.error(f"nas pipeline single upload failed with status {response.json().get('code')}: {response.text}")
+        elif (url == COMPATIBLE_UPLOAD):
+            data = {
+                "topic" : DEFAULT_TOPIC,
+                "thId": videoparam.thId,
+                "videoType": videoparam.videoType,
+                #"perspective": videoparam.perspective
+            }
+            
+            #logger.info(f"Uploading {file_name} ({file_size} bytes) in one shot")
+            response = requests.post(url, files=files, data=data)
+            if response.ok and response.json().get("code") == 0: 
+                logger.info(f"compatible single upload successful: {response.text}")
+            else:
+                logger.error(f"compatible single upload failed with status {response.json().get('code')}: {response.text}")
 
 
 def upload_chunked(videoparam, url, check_url, token):
@@ -112,7 +146,7 @@ def upload_chunked(videoparam, url, check_url, token):
 
     # check already uploaded chunks
     uploaded_chunks = set()
-    if check_url:
+    if check_url == COMPATIBLE_CHECK_CHUNK:
         resp = requests.post(
             check_url,
             data={'fileName': file_name, 'totalChunks': total_chunks},
@@ -120,7 +154,19 @@ def upload_chunked(videoparam, url, check_url, token):
         )
         if resp.ok:
             data = resp.json()
-            logger.info(f"response json: {data}")
+            logger.info(f"compatible check chunk response json: {data}")
+            # may need to change parameters here!!!!
+            if data.get("code") == 0:
+                uploaded_chunks = set(data.get("data", []))
+    if check_url == CHECK_CHUNK:
+        resp = requests.post(
+            check_url,
+            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoTyoe, 'chunkNumber': total_chunks},  # ?????? chunk number
+            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
+        )
+        if resp.ok:
+            data = resp.json()
+            logger.info(f"nas pipeline check chunk response json: {data}")
             # may need to change parameters here!!!!
             if data.get("code") == 0:
                 uploaded_chunks = set(data.get("data", []))
@@ -137,26 +183,43 @@ def upload_chunked(videoparam, url, check_url, token):
             chunk_data = f.read(CHUNK_SIZE)
 
             files = {'file': (file_name, chunk_data)}
+            # default to the nas pipeline one
+
             data = {
-                "fileName": file_name,
-                "chunkIndex": chunk_index,
+                "uploadType" : "chunk",
+                #"fileName": file_name,
+                "fileType":  os.path.splitext(videoparam.file_path)[1][1:],
+                "file" : f,
+                "chunkNumber": chunk_index,
                 "totalChunks": total_chunks,
                 "thId": videoparam.thId,
-                "videoType": videoparam.videoType,
-                "perspective": videoparam.perspective
+                "filePrefix": videoparam.videoType,
+                "topic" : DEFAULT_TOPIC,
+                "sn" : videoparam.serial,
+                "chunkSize":  len(chunk_data),
+		        "totalSize": file_size
+                #"perspective": videoparam.perspective
             }
-
-            headers = {"token": token} if token else {}
+            if (check_url == COMPATIBLE_CHECK_CHUNK):
+                data = {
+                    #"fileName": file_name,
+                    "chunkIndex": chunk_index,
+                    "totalChunks": total_chunks,
+                    "thId": videoparam.thId,
+                    "videoType": videoparam.videoType,
+                    #"perspective": videoparam.perspective
+                }
+            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
             response = requests.post(url, files=files, data=data, headers=headers)
             # if response.status_code == 200:
-            if response.ok:
-                resp_json = response.json()
-                logger.info(f"response json: {resp_json}")
+
+            if response.ok and response.json().get("code") == 0:
+                logger.info(f"response json: { response.json()}")
                 #if resp_json.get("code") != 0:
                 #logger.error(f"Error uploading chunk {chunk_index}: {resp_json}")
                 #break
             else:
-                logger.error(f"HTTP error on chunk {chunk_index}: {response.status_code}")
+                logger.error(f"HTTP error on chunk {chunk_index}: {response.text}")
                 break
 
             progress = (chunk_index + 1) / total_chunks * 100

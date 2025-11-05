@@ -17,7 +17,7 @@ from r import ResponseUtil
 from camera_instance import CameraInstance
 from dap_client import DAPClient
 from trans import TransType
-from config import DEFAULT_TOPIC, COMMAND_TOPIC, UPLOAD_URL
+from config import DEFAULT_TOPIC, COMMAND_TOPIC, UPLOAD_URL, MQTT_CLIENT_ID
 from log import create_logger
 from utils import get_current_timestamp_ms
 from upload_data import upload, UploadVideoParam
@@ -64,7 +64,7 @@ class CameraController:
         self.dap_client = None
         if self.enable_mqtt:
             try:
-                self.dap_client = DAPClient("camera_controller1", None, [COMMAND_TOPIC], self.mqtt_callback)
+                self.dap_client = DAPClient(MQTT_CLIENT_ID, None, [COMMAND_TOPIC], self.mqtt_callback)
                 self.thId = -1   
                 logger.info("MQTT客户端初始化成功")
             except Exception as e:
@@ -80,23 +80,22 @@ class CameraController:
         
         logger.info(f"相机控制器初始化完成 - 检测到 {len(self.cameras)} 台相机")
 
-    # 定义一个上传视频文件到后端的内部方法，每次录制结束的时候调用
-    def _upload_video_file(self):
-        """上传视频文件到后端"""
-
-        logger.info(f"hit _upload_video_file")
-
+    # 上传视频文件到后端 每次录制结束的时候调用
+    def _upload_video_file(self):        
         # 获取所有本地本次录制视频路径
         for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
             # 添加：首先判断录制资源是否释放，然后再上传
             while cam.outVedio_RGB is not None or cam.outVedio_Depth is not None:
                 time.sleep(0.05)
+            
             if cam.full_color_path and os.path.exists(cam.full_color_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_color_path,
                         thId=self.thId,
-                        videoType="RGB",
-                        perspective=cam.perspective), UPLOAD_URL
+                        videoType="rgb",
+                        serial = sn
+                        #perspective=cam.perspective
+                        )
                 )
 
                 logger.info(f"color _upload_video_file {sn} at file path {cam.full_color_path} with file size: {os.path.getsize(cam.full_color_path)} bytes ")
@@ -104,12 +103,22 @@ class CameraController:
                 upload(UploadVideoParam(
                         file_path=cam.full_depth_path,
                         thId=self.thId,
-                        videoType="Depth",
-                        perspective=cam.perspective
-                    ), UPLOAD_URL
+                        videoType="depth",
+                        serial = sn
+                        #perspective=cam.perspective
+                    )
                 )
                 logger.info(f"depth _upload_video_file {sn} at file path {cam.full_depth_path} with file size: {os.path.getsize(cam.full_depth_path)} bytes ")
-            # time.sleep(1)
+            if cam.full_h5_path and os.path.exists(cam.full_h5_path):
+                upload(UploadVideoParam(
+                        file_path=cam.full_h5_path,
+                        thId=self.thId,
+                        videoType="h5",
+                        serial = sn
+                        #perspective=cam.perspective
+                    )
+                )
+                #logger.info(f"depth _upload_video_file {sn} at file path {cam.full_h5_path} with file size: {os.path.getsize(cam.full_h5_path)} bytes ")
             
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
@@ -129,6 +138,7 @@ class CameraController:
 
     def mqtt_callback(self, data):
         """处理MQTT控制消息"""
+        logger.info(f"failing data: {data}")
         try:
             data_type = data.get("type")
             message_data = data.get("data", {})
@@ -171,7 +181,7 @@ class CameraController:
                     #time.sleep(5)
                     # 这里需要添加等待视频完全写入后的代码
                     self._upload_video_file()
-                    logger.info(f"uploaded already")
+                    #logger.info(f"uploaded already")
                     
         except Exception as e:
             logger.error(f"处理MQTT消息失败: {e}")
@@ -219,7 +229,7 @@ class CameraController:
             return jsonify(r.Success(message=f"已安排所有相机在 {stop_time:.3f} 停止录制", data=results))
 
 
-        @self.app.route('/video_feed_color/<sn>')
+        @self.app.route('/video_feed_rgb/<sn>')
         def video_feed_color(sn):
             """提供指定序列号相机的彩色视频流"""
             cam = self.cameras.get(sn)
@@ -249,13 +259,14 @@ class CameraController:
                     "mqtt_enabled": self.enable_mqtt
                 })
             return jsonify({"cameras": camera_list})
-
+        
+        # this method fails to continuously push stream to the api endpoint
         @self.app.route('/video_stream')
         def video_stream():
             """通用视频流接口: /video_stream?sn=相机序列号&type=color|depth&perspective=1|2|3"""
             sn = request.args.get('sn')
             stream_type = request.args.get('type').lower()
-            perspective = request.args.get('perspective')
+            #perspective = request.args.get('perspective')
             
             if not sn or sn not in self.cameras:
                 return jsonify({"error": "相机未找到"}), 404
@@ -263,11 +274,11 @@ class CameraController:
             if stream_type not in ['color', 'depth']:
                 return jsonify({"error": "type 参数必须是 color 或 depth"}), 400
 
-            if perspective not in [1, 2, 3]:
-                return jsonify({"error": "perspective 参数必须是 1、2 或 3"}), 400
+            #if perspective not in [1, 2, 3]:
+            #    return jsonify({"error": "perspective 参数必须是 1、2 或 3"}), 400
             
             camera = self.cameras[sn]
-            self.cameras[sn].perspective = perspective
+            #self.cameras[sn].perspective = perspective
             return Response(camera.get_stream(stream_type),
                           mimetype='multipart/x-mixed-replace; boundary=frame')
 
