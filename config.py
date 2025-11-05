@@ -10,12 +10,12 @@ BROKER_PORT = 1883
 QOS_1 = 1
 QOS_2 = 2
 # 系统分配的topic
-DEFAULT_TOPIC = "/sys/camera"
+DEFAULT_TOPIC = "/consumer/camera"
 # 命令交互的topic
 COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
-CHUNK_SIZE = 10*1024*1024 # per discussion on 11/3
-MAX_SIZE = 300*1024*1024 # the max at java is 500 MB
+CHUNK_SIZE = 5*1024*1024 # 10*1024*1024 per discussion on 11/3
+MAX_SIZE = 1024*1024 #300*1024*1024 # the max at java is 500 MB
 JAVA_IP = "192.168.10.113"
 JAVA_PORT = "8086"
 LOGIN_USER = "admin"
@@ -25,7 +25,7 @@ MQTT_CLIENT_ID = "camera_controller1"
 COMPATIBLE_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/uploadVideo"
 UPLOAD_URL = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/fileUpload" 
 CHUNK_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/chunkUpload"
-CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/checkFileChunkExists"  
+CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/getFileUploadChunkNum"  
 COMPATIBLE_CHECK_CHUNK = f"http://{JAVA_IP}:{JAVA_PORT}/sys/upload/checkChunks"
 # UPLOAD_URL = "http://192.168.10.46:8086/sys/upload/uploadFile"
 FILE_CONFIRM =  f"http://{JAVA_IP}:{JAVA_PORT}/sys/web/task/fileConfirm"

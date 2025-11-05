@@ -19,11 +19,11 @@ class UploadVideoParam:
         Args:
             file_path (str): 本地文件路径
             thId (int): 任务历史ID
-            videoType (str): 视频类型 "rgb" 或 "depth"
+            videoType (str): 视频类型 "rgb" "depth" "h5"
         """
         self.file_path = file_path      # 本地文件路径
         self.thId = thId                # int
-        self.videoType = videoType      # "RGB" or "DEPTH"
+        self.videoType = videoType      # depth, frames, imu, rgb,
         self.serial = serial
         #self.perspective = perspective  # 1, 2, 3
 
@@ -92,7 +92,7 @@ def upload(videoparam :UploadVideoParam):
         upload_single(videoparam, UPLOAD_URL, token)
     else:
         logger.info(f"Uploading nas pipeline large file {videoparam.file_path} ({file_size} bytes) in chunks")
-        upload_chunked(videoparam, CHUNK_UPLOAD, CHECK_CHUNK, token)
+        upload_chunked(videoparam, UPLOAD_URL, CHECK_CHUNK, token)
 
 
 def upload_single(videoparam, url, token):
@@ -106,7 +106,6 @@ def upload_single(videoparam, url, token):
                 #"file" : f,
                 "uploadType" : "single",
                 "thId": videoparam.thId,
-                #"videoType": videoparam.videoType,
                 "topic" : DEFAULT_TOPIC,
                 "sn" : videoparam.serial,
                 "fileType" : os.path.splitext(videoparam.file_path)[1][1:],
@@ -137,7 +136,7 @@ def upload_single(videoparam, url, token):
             else:
                 logger.error(f"compatible single upload failed with status {response.json().get('code')}: {response.text}")
 
-
+# need to separate out the two methods -- the entire thing worked with the prior api endpoints, but for the current endpoints, cannot check chunks before uploading any chunks !!!!
 def upload_chunked(videoparam, url, check_url, token):
     file_path = videoparam.file_path
     file_size = os.path.getsize(file_path)
@@ -161,7 +160,7 @@ def upload_chunked(videoparam, url, check_url, token):
     if check_url == CHECK_CHUNK:
         resp = requests.post(
             check_url,
-            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoTyoe, 'chunkNumber': total_chunks},  # ?????? chunk number
+            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoTyoe, 'totalChunks': total_chunks},  # ?????? chunk number
             headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
         )
         if resp.ok:
@@ -189,13 +188,12 @@ def upload_chunked(videoparam, url, check_url, token):
                 "uploadType" : "chunk",
                 #"fileName": file_name,
                 "fileType":  os.path.splitext(videoparam.file_path)[1][1:],
-                "file" : f,
                 "chunkNumber": chunk_index,
                 "totalChunks": total_chunks,
                 "thId": videoparam.thId,
                 "filePrefix": videoparam.videoType,
-                "topic" : DEFAULT_TOPIC,
-                "sn" : videoparam.serial,
+              #  "topic" : DEFAULT_TOPIC,
+              #  "sn" : videoparam.serial,
                 "chunkSize":  len(chunk_data),
 		        "totalSize": file_size
                 #"perspective": videoparam.perspective
@@ -209,10 +207,11 @@ def upload_chunked(videoparam, url, check_url, token):
                     "videoType": videoparam.videoType,
                     #"perspective": videoparam.perspective
                 }
-            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
-            response = requests.post(url, files=files, data=data, headers=headers)
+            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}
+            logger.info(f"!!!!!!{url}")  
+            response = requests.post(url, files=files, data=data) #headers=headers
             # if response.status_code == 200:
-
+            logger.info(f"!!!!!!{url}")
             if response.ok and response.json().get("code") == 0:
                 logger.info(f"response json: { response.json()}")
                 #if resp_json.get("code") != 0:
@@ -232,6 +231,7 @@ if __name__ == '__main__':
     # 示例用法     
     # 3/15 hour large files: "RGB_243222074447_1762136601764.mp4","RGB_334622071348_1761820628458.mp4",
     iteration = ["RGB_243222071212_1761906608657.mp4", "RGB_243222074447_1761906608657.mp4", "RGB_317422075656_1761906608657.mp4", "Depth_243222071212_1761906608657.mp4","Depth_317422075656_1761906608657.mp4","Depth_334622071348_1761880719548.mp4","Depth_243222074447_1756447837.mp4"]
+    iteration = ["Depth_334622071348_1762328604836.h5", "Depth_334622071348_1762328604836.mp4", "RGB_334622071348_1762328604836.mp4"]
     for i in iteration:
         upp = UploadVideoParam('static/videoStreams/'+i, 77, 'RGB', 1)
 

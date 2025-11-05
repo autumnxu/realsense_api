@@ -113,7 +113,7 @@ class CameraController:
                 upload(UploadVideoParam(
                         file_path=cam.full_h5_path,
                         thId=self.thId,
-                        videoType="h5",
+                        videoType="depth", # this would be the prefix of the eventual file
                         serial = sn
                         #perspective=cam.perspective
                     )
