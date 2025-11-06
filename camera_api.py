@@ -119,7 +119,26 @@ class CameraController:
                     )
                 )
                 #logger.info(f"depth _upload_video_file {sn} at file path {cam.full_h5_path} with file size: {os.path.getsize(cam.full_h5_path)} bytes ")
+            if cam.frame_metadata_path and os.path.exists(cam.frame_metadata_path):
+                upload(UploadVideoParam(
+                        file_path=cam.frame_metadata_path,
+                        thId=self.thId,
+                        videoType="frames", # this would be the prefix of the eventual file
+                        serial = sn
+                        #perspective=cam.perspective
+                    )
+                )
             
+            if  cam.full_imu_path and os.path.exists(cam.full_imu_path):
+                upload(UploadVideoParam(
+                        file_path=cam.full_imu_path,
+                        thId=self.thId,
+                        videoType="imu", # this would be the prefix of the eventual file
+                        serial = sn
+                        #perspective=cam.perspective
+                    )
+                )
+
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
         serial_numbers = find_camera_devices()

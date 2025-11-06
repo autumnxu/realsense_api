@@ -152,7 +152,7 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
     if check_url == CHECK_CHUNK:
         resp = requests.post(
             check_url,
-            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoTyoe, 'totalChunks': total_chunks},  # ?????? chunk number
+            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoType, 'totalChunks': total_chunks},  # ?????? chunk number
             headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
         )
         if resp.ok:
@@ -213,7 +213,7 @@ def check_uploaded_chunks(videoparam, check_url, token, total_chunks):
 
     resp = requests.post(
             check_url,
-            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoTyoe, 'totalChunks': total_chunks},  # ?????? chunk number
+            data={'thId': videoparam.thId, 'filePrefix':videoparam.videoType, 'totalChunks': total_chunks},  # ?????? chunk number
             headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
         )
     if resp.ok:
@@ -263,8 +263,8 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
                 "totalChunks": total_chunks,
                 "thId": videoparam.thId,
                 "filePrefix": videoparam.videoType,
-              #  "topic" : DEFAULT_TOPIC,
-              #  "sn" : videoparam.serial,
+                "topic" : DEFAULT_TOPIC,
+                "sn" : videoparam.serial,
                 "chunkSize":  len(chunk_data),
 		        "totalSize": file_size
                 #"perspective": videoparam.perspective
@@ -362,10 +362,9 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
                 #"perspective": videoparam.perspective
             }
             headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}
-            #logger.info(f"!!!!!!{url}")  
-            response = requests.post(url, files=files, data=data, headers=headers) 
+            response = requests.post(url, data=data, files=files, headers=headers) 
             # if response.status_code == 200:
-            #logger.info(f"!!!!!!{url}")
+            logger.info(f"!!!!!!{url}")
             if response.ok and response.json().get("code") == 0:
                 logger.info(f"response json: { response.json()}")
                 #if resp_json.get("code") != 0:
