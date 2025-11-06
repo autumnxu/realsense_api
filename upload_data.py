@@ -281,7 +281,7 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
                 attempt += 1
                 try:
                     logger.info(f"nas pipeline uploading chunk {chunk_index} (attempt {attempt}) to {url}")
-                    response = requests.post(url, files=files, data=data, headers=headers) # headers=headers
+                    response = requests.post(url, files=files, data=data) # headers=headers
                     if response.ok:
                         resp_json = response.json()
                         if resp_json.get("code") == 0:
@@ -351,7 +351,7 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
             f.seek(start)
             chunk_data = f.read(CHUNK_SIZE)
 
-            files = {'file': (file_name, chunk_data)}
+            files = {'file': chunk_data} #(file_name, chunk_data)
 
             data = {
                 #"fileName": file_name,
@@ -361,9 +361,9 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
                 "videoType": videoparam.videoType,
                 #"perspective": videoparam.perspective
             }
-            #headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}
+            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}
             #logger.info(f"!!!!!!{url}")  
-            response = requests.post(url, files=files, data=data) # , headers=headers
+            response = requests.post(url, files=files, data=data, headers=headers) 
             # if response.status_code == 200:
             #logger.info(f"!!!!!!{url}")
             if response.ok and response.json().get("code") == 0:

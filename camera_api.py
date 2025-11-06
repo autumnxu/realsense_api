@@ -98,7 +98,7 @@ class CameraController:
                         )
                 )
 
-                logger.info(f"color _upload_video_file {sn} at file path {cam.full_color_path} with file size: {os.path.getsize(cam.full_color_path)} bytes ")
+                #logger.info(f"color _upload_video_file {sn} at file path {cam.full_color_path} with file size: {os.path.getsize(cam.full_color_path)} bytes ")
             if cam.full_depth_path and os.path.exists(cam.full_depth_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_depth_path,
@@ -108,7 +108,7 @@ class CameraController:
                         #perspective=cam.perspective
                     )
                 )
-                logger.info(f"depth _upload_video_file {sn} at file path {cam.full_depth_path} with file size: {os.path.getsize(cam.full_depth_path)} bytes ")
+                #logger.info(f"depth _upload_video_file {sn} at file path {cam.full_depth_path} with file size: {os.path.getsize(cam.full_depth_path)} bytes ")
             if cam.full_h5_path and os.path.exists(cam.full_h5_path):
                 upload(UploadVideoParam(
                         file_path=cam.full_h5_path,
@@ -138,52 +138,52 @@ class CameraController:
 
     def mqtt_callback(self, data):
         """处理MQTT控制消息"""
-        try:
-            data_type = data.get("type")
-            message_data = data.get("data", {})
+        #try:
+        data_type = data.get("type")
+        message_data = data.get("data", {})
+        
+        logger.info(f"收到MQTT命令: {data_type}")
+        
+        if data_type == TransType.PREPARE:
+            # 开始录制
             
-            logger.info(f"收到MQTT命令: {data_type}")
+            start_time = message_data.get("startTimestampMs")
+            end_time = message_data.get("endTimestampMs")
+            self.thId = message_data.get("thId")
             
-            if data_type == TransType.PREPARE:
-                # 开始录制
-                
-                start_time = message_data.get("startTimestampMs")
-                end_time = message_data.get("endTimestampMs")
-                self.thId = message_data.get("thId")
-                
-                for sn, camera in self.cameras.items():
-                    result = camera.start_recording(start_time, end_time)
-                    self.recording_cameras[sn] = {
-                        "start_time": start_time,
-                        "end_time": end_time,
-                        "status": "recording" if result else "failed"
-                    }
-                logger.info(f"recording at {start_time}")
-                # 发送反馈
-                if self.dap_client:
-                    self.dap_client.publish(DEFAULT_TOPIC, {"cameras": list(self.cameras.keys())}, TransType.PREPARE)
-                    logger.info(f"prepare's response sent")
-                
-            elif data_type == TransType.END:
-                # 停止录制
-                end_time = message_data.get("endTimestampMs")
-                
-                for sn, camera in self.cameras.items():
-                    camera.stop_recording(end_time)
-                    if sn in self.recording_cameras:
-                        self.recording_cameras[sn]["end_time"] = end_time
-                        self.recording_cameras[sn]["status"] = "stopped"
-                logger.info(f"recording stop {end_time}")
-                # 发送反馈
-                if self.dap_client:
-                    self.dap_client.publish(DEFAULT_TOPIC, {"end_time": end_time}, TransType.END)
-                    #time.sleep(5)
-                    # 这里需要添加等待视频完全写入后的代码
-                    self._upload_video_file()
-                    #logger.info(f"uploaded already")
+            for sn, camera in self.cameras.items():
+                result = camera.start_recording(start_time, end_time)
+                self.recording_cameras[sn] = {
+                    "start_time": start_time,
+                    "end_time": end_time,
+                    "status": "recording" if result else "failed"
+                }
+            logger.info(f"recording at {start_time}")
+            # 发送反馈
+            if self.dap_client:
+                self.dap_client.publish(DEFAULT_TOPIC, {"cameras": list(self.cameras.keys())}, TransType.PREPARE)
+                logger.info(f"prepare's response sent")
+            
+        elif data_type == TransType.END:
+            # 停止录制
+            end_time = message_data.get("endTimestampMs")
+            
+            for sn, camera in self.cameras.items():
+                camera.stop_recording(end_time)
+                if sn in self.recording_cameras:
+                    self.recording_cameras[sn]["end_time"] = end_time
+                    self.recording_cameras[sn]["status"] = "stopped"
+            logger.info(f"recording stop {end_time}")
+            # 发送反馈
+            if self.dap_client:
+                self.dap_client.publish(DEFAULT_TOPIC, {"end_time": end_time}, TransType.END)
+                #time.sleep(5)
+                # 这里需要添加等待视频完全写入后的代码
+                self._upload_video_file()
+                #logger.info(f"uploaded already")
                     
-        except Exception as e:
-            logger.error(f"处理MQTT消息失败: {e}")
+        #except Exception as e:
+        #    logger.error(f"处理MQTT消息失败: {e}")
 
     def _setup_flask_routes(self):
         """设置Flask路由"""

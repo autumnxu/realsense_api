@@ -19,9 +19,25 @@ from config import HEIGHT, FPS, WIDTH
 import h5py 
 import json
 import time
+from dataclasses import dataclass
+
 
 # 创建相机实例专用日志器
 logger = create_logger(__name__, "CameraInstance")
+
+@dataclass
+class FrameData:
+    rgb: np.ndarray | None
+    depth: np.ndarray
+    depth_vis: np.ndarray
+    system_time: float
+    depth_ts: float | None
+    depth_domain: str | None
+    depth_frame_number: int | None
+    color_ts: float | None
+    color_domain: str | None
+    color_frame_number: int | None
+
 
 
 class CameraInstance:
