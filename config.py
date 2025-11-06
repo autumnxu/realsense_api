@@ -37,3 +37,4 @@ HEIGHT = 480
 
 MAX_RETRIES = 10
 RETRY_BACKOFF = 1.5
+# should be camera_controller_1 and /consumer/camera for the one camera one, camera_controller and /sys/camera for the 3 camera one

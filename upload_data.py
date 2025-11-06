@@ -86,7 +86,7 @@ def upload(videoparam :UploadVideoParam):
         upload_single(videoparam, COMPATIBLE_UPLOAD, token)
     else:
         logger.info(f"Uploading compatible large file {videoparam.file_path} ({file_size} bytes) in chunks")
-        upload_chunked_nas_pipeline(videoparam, CHUNK_UPLOAD, COMPATIBLE_CHECK_CHUNK, token) #upload_chunked_nas_pipeline
+        upload_chunked_compatible(videoparam, CHUNK_UPLOAD, COMPATIBLE_CHECK_CHUNK, token) #upload_chunked_nas_pipeline
     
     # formatting the same as beijing
     if file_size <= MAX_SIZE:

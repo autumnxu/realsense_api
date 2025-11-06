@@ -79,13 +79,21 @@ class CameraInstance:
             self.config.enable_stream(rs.stream.color, WIDTH, HEIGHT, rs.format.bgr8, FPS)
             self.config.enable_stream(rs.stream.depth, WIDTH, HEIGHT, rs.format.z16, FPS)
             
+            self.imu_pipeline = rs.pipeline()
+            self.imu_config = rs.config()
+            # 明确指定IMU采样率
+            self.imu_config.enable_stream(rs.stream.accel)   # 加速度计@63Hz
+            self.imu_config.enable_stream(rs.stream.gyro)   # 陀螺仪@200Hz
+            imu_profile = self.imu_pipeline.start(self.imu_config)
+            self.imu_enabled = True
+            
             self.pipeline.start(self.config)
             self.running = True
             
             self.capture_thread = threading.Thread(target=self._capture_loop, daemon=True)
             self.capture_thread.start()
             
-            logger.info(f"相机 {self.sn} 流启动成功")
+            logger.info(f"相机 {self.sn} initialized with color, depth, ({WIDTH} x {HEIGHT} at {FPS} fps) imu initialized at Accel: 63Hz, Gyro: 200Hz")
             return True
             
         except Exception as e:
@@ -184,7 +192,7 @@ class CameraInstance:
                             self.depth_h5_dataset[self.h5_frame_index] = depth_image.astype(np.uint16)
                             
 
-                            ts = time.time()
+                            ts = int(time.time()*1000)
                             self.depth_h5_timestamps.resize((self.h5_frame_index + 1,))
                             self.depth_h5_timestamps[self.h5_frame_index] = ts
                             

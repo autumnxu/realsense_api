@@ -138,7 +138,6 @@ class CameraController:
 
     def mqtt_callback(self, data):
         """处理MQTT控制消息"""
-        logger.info(f"failing data: {data}")
         try:
             data_type = data.get("type")
             message_data = data.get("data", {})
