@@ -14,8 +14,8 @@ DEFAULT_TOPIC = "/consumer/camera"
 # 命令交互的topic
 COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
-CHUNK_SIZE = 5*1024*1024 # 10*1024*1024 per discussion on 11/3
-MAX_SIZE = 1024*1024 #300*1024*1024 # the max at java is 500 MB
+CHUNK_SIZE = 10*1024*1024 # 10*1024*1024 per discussion on 11/3
+MAX_SIZE = 300*1024*1024 #300*1024*1024 # the max at java is 500 MB
 JAVA_IP = "192.168.10.113"
 JAVA_PORT = "8086"
 LOGIN_USER = "admin"
@@ -34,3 +34,6 @@ RESET_UPLOAD = f"http://{JAVA_IP}:{JAVA_PORT}/sys/web"
 FPS = 30
 WIDTH = 640
 HEIGHT = 480
+
+MAX_RETRIES = 10
+RETRY_BACKOFF = 1.5
