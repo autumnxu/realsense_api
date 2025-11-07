@@ -214,7 +214,7 @@ def check_uploaded_chunks(videoparam, check_url, token, total_chunks):
     resp = requests.post(
             check_url,
             data={'thId': videoparam.thId, 'filePrefix':videoparam.videoType, 'totalChunks': total_chunks},  # ?????? chunk number
-            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
+            headers={"token": token, "Content-Type": "multipart/form-data"}  
         )
     if resp.ok:
         data = resp.json()
@@ -271,7 +271,7 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
             }
 
             
-            headers={"token": token} #, "Content-Type": "application/x-www-form-urlencoded"
+            headers={"token": token, "Content-Type": "multipart/form-data"} #, "Content-Type": "application/x-www-form-urlencoded"
 
             attempt = 0
             success = False
@@ -330,7 +330,7 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
     resp = requests.post(
         check_url,
         data={'fileName': file_name, 'totalChunks': total_chunks},
-        headers={"token": token} #, "Content-Type": "application/x-www-form-urlencoded"  
+        headers={"token": token, "Content-Type": "multipart/form-data"}
     )
     if resp.ok:
         data = resp.json()
@@ -361,7 +361,7 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
                 "videoType": videoparam.videoType,
                 #"perspective": videoparam.perspective
             }
-            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}
+            headers={"token": token, "Content-Type": "multipart/form-data"} #, "Content-Type": "application/x-www-form-urlencoded"
             response = requests.post(url, data=data, files=files, headers=headers) 
             # if response.status_code == 200:
             logger.info(f"!!!!!!{url}")
