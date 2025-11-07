@@ -177,6 +177,7 @@ class CameraInstance:
             "color_ts": record.color_ts,
             "color_domain": record.color_domain,
             "color_frame_number": record.color_frame_number,
+            "frame_index": self.h5_frame_index
         }
         try:
             with self.frame_metadata_lock:
