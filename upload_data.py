@@ -2,7 +2,7 @@ import os
 import requests
 import traceback
 from requests_toolbelt.multipart.encoder import MultipartEncoder
-from config import CHUNK_SIZE, JAVA_PORT, JAVA_IP, LOGIN_PASS, LOGIN_USER, CHUNK_UPLOAD, CHECK_CHUNK, UPLOAD_URL, MAX_SIZE, DEFAULT_TOPIC, COMPATIBLE_UPLOAD, COMPATIBLE_CHECK_CHUNK, MAX_RETRIES, RETRY_BACKOFF
+from config import CHUNK_SIZE, JAVA_PORT, JAVA_IP, LOGIN_PASS, LOGIN_USER, CHUNK_UPLOAD, UPLOAD_URL, MAX_SIZE, DEFAULT_TOPIC, COMPATIBLE_UPLOAD, COMPATIBLE_CHECK_CHUNK, MAX_RETRIES, RETRY_BACKOFF
 from log import create_logger
 import json
 import time
@@ -94,7 +94,7 @@ def upload(videoparam :UploadVideoParam):
         upload_single(videoparam, UPLOAD_URL, token)
     else:
         logger.info(f"Uploading nas pipeline large file {videoparam.file_path} ({file_size} bytes) in chunks")
-        upload_chunked_nas_pipeline(videoparam, UPLOAD_URL, CHECK_CHUNK, token)
+        upload_chunked_nas_pipeline(videoparam, UPLOAD_URL, COMPATIBLE_CHECK_CHUNK, token)
 
 
 def upload_single(videoparam, url, token):
@@ -271,7 +271,7 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
             }
 
             
-            headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}
+            headers={"token": token} #, "Content-Type": "application/x-www-form-urlencoded"
 
             attempt = 0
             success = False
@@ -330,7 +330,7 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
     resp = requests.post(
         check_url,
         data={'fileName': file_name, 'totalChunks': total_chunks},
-        headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"}  
+        headers={"token": token} #, "Content-Type": "application/x-www-form-urlencoded"  
     )
     if resp.ok:
         data = resp.json()
