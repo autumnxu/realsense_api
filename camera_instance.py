@@ -27,9 +27,9 @@ logger = create_logger(__name__, "CameraInstance")
 
 @dataclass
 class FrameData:
-    rgb: np.ndarray | None
-    depth: np.ndarray
-    depth_vis: np.ndarray
+    #rgb: np.ndarray | None
+    #depth: np.ndarray
+    #depth_vis: np.ndarray
     system_time: float
     depth_ts: float | None
     depth_domain: str | None
@@ -79,12 +79,22 @@ class CameraInstance:
         self.depth_h5_timestamps = None
         self.h5_frame_index = 0
         self.full_h5_path = None
+
+        self.frame_metadata_file = None
+        self.frame_metadata_path = None
+        self.frame_metadata_lock = threading.Lock()
+
+        self.full_imu_path = None
+        #self.full_imu_file = None
+        self.imu_file_lock = threading.Lock()
+        self.imu_has_written_record = False
+        
         # 统计信息
         self.frame_counts = {"rgb": 0, "depth": 0}
         
         # 线程
         self.capture_thread = None
-        
+        self.imu_thread_running = False
         logger.info(f"相机实例创建成功，SN: {self.sn}")
 
     def start_flow(self):
@@ -145,6 +155,128 @@ class CameraInstance:
 
         logger.info(f"相机 {self.sn} 所有资源已清理")
 
+    def _append_frame(self, record):
+        if not self.frame_metadata_file:
+            # if not open, try to open lazily
+            if not self.frame_metadata_path:
+                logger.warning("frame_metadata_path not set, skipping metadata write")
+                return
+            try:
+                # append mode to not truncate existing
+                self.frame_metadata_file = open(self.frame_metadata_path, 'a', encoding='utf-8')
+            except Exception as e:
+                logger.error(f"Failed to open frame metadata file: {e}")
+                self.frame_metadata_file = None
+                return
+
+        record_dict = {
+            "system_time": record.system_time,
+            "depth_ts": record.depth_ts,
+            "depth_domain": record.depth_domain,
+            "depth_frame_number": record.depth_frame_number,
+            "color_ts": record.color_ts,
+            "color_domain": record.color_domain,
+            "color_frame_number": record.color_frame_number,
+        }
+        try:
+            with self.frame_metadata_lock:
+                #logger.warning(f"record {record}")
+                self.frame_metadata_file.write(json.dumps(record_dict, ensure_ascii=False) + '\n')
+                # optionally flush periodically; keep inexpensive per-write flush off for performance:
+                self.frame_metadata_file.flush()
+        except Exception as e:
+            logger.error(f"failed to write to the frame json {self.frame_metadata_path}: {e}")
+
+    def imu_capture_loop(self):
+        logger.info(f"[IMU Thread] IMU capturing thread at: {threading.current_thread().ident}")
+        try:
+            while self.imu_thread_running:
+                # poll IMU frames if pipeline available
+                if self.imu_pipeline and self.imu_enabled:
+                    try:
+                        frames_polled = 0
+                        max_poll_per_iteration = 50
+                        while frames_polled < max_poll_per_iteration and self.imu_thread_running:
+                            frames = self.imu_pipeline.poll_for_frames()
+                            if not frames:
+                                break
+                            frames_polled += 1
+
+                            accel_frame = frames.first_or_default(rs.stream.accel)
+                            gyro_frame = frames.first_or_default(rs.stream.gyro)
+
+                            if accel_frame:
+                                accel_frame = accel_frame.as_motion_frame()
+                                accel_data = accel_frame.get_motion_data()
+                                imu_record_accel = {
+                                    "system_time": time.time(),  # seconds with fraction????
+                                    "type": "accel",
+                                    "accel": {
+                                        "x": float(accel_data.x),
+                                        "y": float(accel_data.y),
+                                        "z": float(accel_data.z),
+                                        "timestamp": float(accel_frame.get_timestamp())
+                                    }
+                                }
+                                with self.imu_file_lock:
+                                    if self.imu_current_file:
+                                        # comma separation inside JSON array
+                                        if self.imu_has_written_record:
+                                            self.imu_current_file.write(',\n')
+                                        json.dump(imu_record_accel, self.imu_current_file, ensure_ascii=False)
+                                        self.imu_has_written_record = True
+
+                            if gyro_frame:
+                                gyro_frame = gyro_frame.as_motion_frame()
+                                gyro_data = gyro_frame.get_motion_data()
+                                imu_record_gyro = {
+                                    "system_time": time.time(),
+                                    "type": "gyro",
+                                    "gyro": {
+                                        "x": float(gyro_data.x),
+                                        "y": float(gyro_data.y),
+                                        "z": float(gyro_data.z),
+                                        "timestamp": float(gyro_frame.get_timestamp())
+                                    }
+                                }
+                                with self.imu_file_lock:
+                                    if self.imu_current_file:
+                                        if self.imu_has_written_record:
+                                            self.imu_current_file.write(',\n')
+                                        json.dump(imu_record_gyro, self.imu_current_file, ensure_ascii=False)
+                                        self.imu_has_written_record = True
+
+                        # flush if we processed some frames
+                        if frames_polled > 0:
+                            with self.imu_file_lock:
+                                if self.imu_current_file:
+                                    self.imu_current_file.flush()
+
+                        if frames_polled == 0:
+                            time.sleep(0.001)
+
+                    except Exception as e:
+                        logger.exception(f"[IMU Thread] capturing: {e}")
+                        time.sleep(0.001)
+                else:
+                    time.sleep(0.01)
+
+        finally:
+            # close current imu file when exiting thread
+            with self.imu_file_lock:
+                if self.imu_current_file:
+                    try:
+                        self.imu_current_file.write('\n]\n')
+                    except Exception as e:
+                        logger.exception(f"[IMU Thread] thread errored out upon exit: {e}")
+                    try:
+                        self.imu_current_file.close()
+                    except Exception:
+                        pass
+                    self.imu_current_file = None
+                    self.imu_has_written_record = False
+            logger.info("[IMU Thread] exited")
+
     def _capture_loop(self):
         """捕获循环 - 核心处理逻辑"""
         logger.info(f"捕获线程 (SN: {self.sn}) 已启动")
@@ -161,11 +293,22 @@ class CameraInstance:
                 
                 # 转换为numpy数组
                 color_image = np.asanyarray(color_frame.get_data())
-                depth_image = np.asanyarray(depth_frame.get_data())
+                depth_image = np.asanyarray(depth_frame.get_data()) # !!!!!!! depth=depth_image,  # 移除.copy()
+
+                color_timestamp = color_frame.get_timestamp() # !!!!!
+                color_timestamp_domain = str(color_frame.get_frame_timestamp_domain()) #!!!!!!
+                color_frame_number = color_frame.get_frame_number() # !!!!!
+                #color_image_bgr = cv2.cvtColor(color_image, cv2.COLOR_RGB2BGR)
+
                 depth_colormap = cv2.normalize(depth_image, None, 0, 255, cv2.NORM_MINMAX)
                 depth_colormap = np.uint8(depth_colormap)
-                depth_colormap = cv2.applyColorMap(depth_colormap, cv2.COLORMAP_JET)
+                depth_colormap = cv2.applyColorMap(depth_colormap, cv2.COLORMAP_JET) # !!!!depth_vis=depth_colormap,  # 移除.copy()
+
+                depth_timestamp = depth_frame.get_timestamp() # !!!!!!
+                depth_timestamp_domain = str(depth_frame.get_frame_timestamp_domain()) if depth_frame else None # !!!!!!!
+                depth_frame_number = depth_frame.get_frame_number()
                 
+
                 # 更新Flask视频流队列
                 self._update_stream_queues(color_image, depth_colormap)
                 
@@ -201,6 +344,20 @@ class CameraInstance:
                 
                 # 录制帧数据
                 if self.recording:
+                    frame_payload = FrameData(
+                        #rgb=color_image_bgr, # if color_frame else None,  移除.copy()
+                        #depth=depth_image,  # 移除.copy()
+                        #depth_vis=depth_colormap,  # 移除.copy()
+                        system_time=time.time(),
+                        depth_ts=depth_timestamp,
+                        depth_domain=depth_timestamp_domain,
+                        depth_frame_number=depth_frame_number,
+                        color_ts=color_timestamp,
+                        color_domain=color_timestamp_domain,
+                        color_frame_number=color_frame_number
+                    )
+
+                    self._append_frame(frame_payload)
                     self._record_frames(color_image, depth_colormap)
                     if self.depth_h5_dataset is not None and self.depth_h5_file is not None:
                         try:
@@ -214,7 +371,7 @@ class CameraInstance:
                             
                             self.h5_frame_index += 1
                             
-                            if self.h5_frame_index % 100 == 0:
+                            if self.h5_frame_index % 1000 == 0:
                                 self.depth_h5_file.flush()
                                 logger.info(f"HDF5 depth frame at {self.h5_frame_index}")
                         except Exception as e:
@@ -324,10 +481,33 @@ class CameraInstance:
         self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, self.fourcc, FPS, (WIDTH, HEIGHT))
         self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, self.fourcc, FPS, (WIDTH, HEIGHT))
 
-        self._init_h5_writer(timestamp)
+        #self._init_h5_writer(timestamp)
         
         if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
             return {"success": False, "message": "无法打开视频文件进行写入"}
+
+        h5_path = os.path.join(video_dir, f"Depth_{self.sn}_{timestamp}.h5")
+        self.full_h5_path = h5_path
+        self.depth_h5_file = h5py.File(h5_path, 'w')
+        self.depth_h5_dataset = self.depth_h5_file.create_dataset(
+            'depth_raw', shape=(0, HEIGHT, WIDTH), maxshape=(None, HEIGHT, WIDTH),
+            dtype=np.uint16, chunks=(1, HEIGHT, WIDTH), compression='gzip', compression_opts=4
+        )
+        self.depth_h5_timestamps = self.depth_h5_file.create_dataset(
+            'timestamps', shape=(0,), maxshape=(None,), dtype=np.float64,
+            chunks=(1024,), compression='gzip', compression_opts=4
+        )
+        self.h5_frame_index = 0
+        
+        logger.info(f"HDF5 depth file initialized: {h5_path}")
+        
+        if self.imu_enabled and not self.imu_thread_running:
+            imu_path = os.path.join(os.path.dirname(video_dir), f"imu_{self.sn}_{timestamp}.json")
+            self.imu_thread_running = True
+            self.imu_thread = threading.Thread(target=self.imu_capture_loop, daemon=True)
+            self.imu_thread.start()
+            logger.info(f"IMU thread starting to output file: {imu_path}")
+
 
         if start_at is None:
             # 立即开始
@@ -346,6 +526,8 @@ class CameraInstance:
         logger.info(f"相机 {self.sn} 已准备录制到 {self.full_color_path}, {self.full_depth_path}")
         return {"success": True, "record_time": self.record_time}
 
+    """
+    
     def _init_h5_writer(self, timestamp_ms):
         try:
             script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -370,7 +552,7 @@ class CameraInstance:
             logger.info(f"HDF5 depth file initialized: {h5_path}")
         except Exception as e:
             logger.error(f"HDF5 depth file failed to initialized: {e}")
-
+    """
 
     def stop_record(self, stop_time=None):
         """停止录制 - HTTP API模式"""
@@ -413,13 +595,40 @@ class CameraInstance:
             self.full_color_path = os.path.join(video_dir, f'RGB_{self.sn}_{timestamp_str}.mp4')
             self.full_depth_path = os.path.join(video_dir, f'Depth_{self.sn}_{timestamp_str}.mp4')
             
+            self.frame_metadata_path = os.path.join(video_dir, f'frames_{self.sn}_{timestamp_str}.json')
+            self.full_imu_path = os.path.join(video_dir, f'imu_{self.sn}_{timestamp_str}.json')
+            self.imu_current_file = open(self.full_imu_path, 'w', encoding='utf-8')
+            self.imu_current_file.write("[")
+            self.imu_current_file.flush()
+
 
             self.outVedio_RGB = cv2.VideoWriter(self.full_color_path, fourcc, 30, (WIDTH, HEIGHT))
             self.outVedio_Depth = cv2.VideoWriter(self.full_depth_path, fourcc, 30, (WIDTH, HEIGHT))
-            self._init_h5_writer(start_timestamp)
+            
             if not self.outVedio_RGB.isOpened() or not self.outVedio_Depth.isOpened():
                 logger.error(f"VideoWriter 创建失败")
                 return False
+            
+            h5_path = os.path.join(video_dir, f"Depth_{self.sn}_{timestamp_str}.h5")
+            self.full_h5_path = h5_path
+            self.depth_h5_file = h5py.File(h5_path, 'w')
+            self.depth_h5_dataset = self.depth_h5_file.create_dataset(
+                'depth_raw', shape=(0, HEIGHT, WIDTH), maxshape=(None, HEIGHT, WIDTH),
+                dtype=np.uint16, chunks=(1, HEIGHT, WIDTH), compression='gzip', compression_opts=4
+            )
+            self.depth_h5_timestamps = self.depth_h5_file.create_dataset(
+                'timestamps', shape=(0,), maxshape=(None,), dtype=np.float64,
+                chunks=(1024,), compression='gzip', compression_opts=4
+            )
+            self.h5_frame_index = 0
+            
+            logger.info(f"HDF5 depth file initialized: {h5_path}")
+            
+            if self.imu_enabled and not self.imu_thread_running:
+                self.imu_thread_running = True
+                self.imu_thread = threading.Thread(target=self.imu_capture_loop, daemon=True)
+                self.imu_thread.start()
+                logger.info(f"IMU thread starting to output file")
             
             logger.info(f"相机 {self.sn} MQTT录制准备完成")
             return True
@@ -472,6 +681,13 @@ class CameraInstance:
                 self.depth_h5_dataset = None
                 self.depth_h5_timestamps = None
                 self.h5_frame_index = 0
+        if self.imu_thread_running:
+            self.imu_thread_running = False
+            if self.imu_thread:
+                self.imu_thread.join(timeout=2.0)
+                if self.imu_thread.is_alive():
+                    logger.warning("IMU thread failed to exit")
+            self.imu_thread = None
         # 重置统计信息
         self.frame_counts = {"rgb": 0, "depth": 0}
         
