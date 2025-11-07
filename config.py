@@ -5,7 +5,7 @@
     @desc: 数据采集平台数据传输服务 Python SDK 配置参数
     @date: 2025:08:22 14:23:05
 """
-BROKER = "192.168.10.9"
+BROKER = "192.168.10.60"
 BROKER_PORT = 1883
 QOS_1 = 1
 QOS_2 = 2
@@ -16,7 +16,7 @@ COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
 CHUNK_SIZE = 10*1024*1024 # 10*1024*1024 per discussion on 11/3
 MAX_SIZE = 300*1024*1024 #300*1024*1024 # the max at java is 500 MB
-JAVA_IP = "192.168.10.113"
+JAVA_IP = "192.168.10.9"
 JAVA_PORT = "8086"
 LOGIN_USER = "admin"
 LOGIN_PASS = "admin"
