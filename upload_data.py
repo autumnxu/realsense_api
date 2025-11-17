@@ -2,7 +2,7 @@ import os
 import requests
 import traceback
 from requests_toolbelt.multipart.encoder import MultipartEncoder
-from config import CHUNK_SIZE, JAVA_PORT, JAVA_IP, LOGIN_PASS, LOGIN_USER, CHUNK_UPLOAD, UPLOAD_URL, MAX_SIZE, DEFAULT_TOPIC, COMPATIBLE_UPLOAD, COMPATIBLE_CHECK_CHUNK, MAX_RETRIES, RETRY_BACKOFF
+from config import CHUNK_SIZE, JAVA_PORT, JAVA_IP, LOGIN_PASS, LOGIN_USER, CHUNK_UPLOAD, UPLOAD_URL, MAX_SIZE, DEFAULT_TOPIC, COMPATIBLE_UPLOAD, COMPATIBLE_CHECK_CHUNK, MAX_RETRIES, RETRY_BACKOFF, FILE_CONFIRM
 from log import create_logger
 import json
 import time
@@ -80,27 +80,29 @@ def upload(videoparam :UploadVideoParam):
     
     # the prior paths for the ease of frontend 
     
-
+    '''
     if file_size <= MAX_SIZE:
         logger.info(f"Uploading compatible small file {videoparam.file_path} ({file_size} bytes)")
         upload_single(videoparam, COMPATIBLE_UPLOAD, token)
     else:
         logger.info(f"Uploading compatible large file {videoparam.file_path} ({file_size} bytes) in chunks")
         upload_chunked_compatible(videoparam, CHUNK_UPLOAD, COMPATIBLE_CHECK_CHUNK, token) #upload_chunked_nas_pipeline
-    
+    '''
     # formatting the same as beijing
     if file_size <= MAX_SIZE:
         logger.info(f"Uploading nas pipeline small file {videoparam.file_path} ({file_size} bytes)")
-        upload_single(videoparam, UPLOAD_URL, token)
+        return upload_single(videoparam, UPLOAD_URL, token)
+        
     else:
         logger.info(f"Uploading nas pipeline large file {videoparam.file_path} ({file_size} bytes) in chunks")
-        upload_chunked_nas_pipeline(videoparam, UPLOAD_URL, COMPATIBLE_CHECK_CHUNK, token)
+        return upload_chunked_nas_pipeline(videoparam, UPLOAD_URL, COMPATIBLE_CHECK_CHUNK, token)
 
 
 def upload_single(videoparam, url, token):
     file_name = os.path.basename(videoparam.file_path)
     headers={"token": token}  
     #file_size = os.path.getsize(videoparam.file_path)
+    success = True
     with open(videoparam.file_path, 'rb') as f:
         files = {"file": f}
         if (url == UPLOAD_URL):
@@ -123,6 +125,7 @@ def upload_single(videoparam, url, token):
                 logger.info(f"nas pipeline single upload successful: {response.text}")
             else:
                 logger.error(f"nas pipeline single upload failed with status {response.json().get('code')}: {response.text}")
+                success = False
         elif (url == COMPATIBLE_UPLOAD):
             data = {
                 "topic" : DEFAULT_TOPIC,
@@ -137,8 +140,9 @@ def upload_single(videoparam, url, token):
                 logger.info(f"compatible single upload successful: {response.text}")
             else:
                 logger.error(f"compatible single upload failed with status {response.json().get('code')}: {response.text}")
-
-
+                success = False
+    
+    return success
 '''
 def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
     file_path = videoparam.file_path
@@ -210,7 +214,6 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
 
 def check_uploaded_chunks(videoparam, check_url, token, total_chunks):
     uploaded_chunks = set()
-
     resp = requests.post(
             check_url,
             data={'thId': videoparam.thId, 'filePrefix':videoparam.videoType, 'totalChunks': total_chunks},  # ?????? chunk number
@@ -237,7 +240,6 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
     file_size = os.path.getsize(file_path)
     file_name = os.path.basename(file_path)
     total_chunks = (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE
-
     uploaded_chunks = set()
 
     with open(file_path, 'rb') as f:
@@ -270,8 +272,8 @@ def upload_chunked_nas_pipeline(videoparam, url, check_url, token):
                 #"perspective": videoparam.perspective
             }
 
-            
-            headers={"token": token, "Content-Type": "multipart/form-data"} #, "Content-Type": "application/x-www-form-urlencoded"
+            # "Content-Type": "multipart/form-data"
+            headers={"token": token} #, "Content-Type": "application/x-www-form-urlencoded"
 
             attempt = 0
             success = False
@@ -372,12 +374,21 @@ def upload_chunked_compatible(videoparam, url, check_url, token):
                 #break
             else:
                 logger.error(f"compatible HTTP error on chunk {chunk_index}: {response.text}")
-                break
+                return False
 
             progress = (chunk_index + 1) / total_chunks * 100
             logger.info(f"compatible uploaded chunk {chunk_index + 1}/{total_chunks} ({progress:.2f}%)")
 
-
+        return True
+    
+def file_confirm_nas(task_history):
+    data = {"thId": task_history}
+    #headers={"token": token, "Content-Type": "application/x-www-form-urlencoded"} #, "Content-Type": "application/x-www-form-urlencoded"
+    response = requests.post(FILE_CONFIRM, data=data) #headers=headers) 
+    if response.ok and response.json().get("code") == 0:
+        logger.info(f"files confirmed: { response.json()}")
+    else:
+        logger.error(f"file_confirm_nas error: {response.text}")
 
 
 if __name__ == '__main__':

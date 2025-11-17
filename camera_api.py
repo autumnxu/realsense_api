@@ -20,7 +20,7 @@ from trans import TransType
 from config import DEFAULT_TOPIC, COMMAND_TOPIC, UPLOAD_URL, MQTT_CLIENT_ID
 from log import create_logger
 from utils import get_current_timestamp_ms
-from upload_data import upload, UploadVideoParam
+from upload_data import upload, UploadVideoParam, file_confirm_nas
 
 # 创建日志器
 logger = create_logger(__name__, "CameraAPI")
@@ -83,13 +83,14 @@ class CameraController:
     # 上传视频文件到后端 每次录制结束的时候调用
     def _upload_video_file(self):        
         # 获取所有本地本次录制视频路径
+        success = True
         for sn, cam in self.cameras.items():  # 修改这里，直接遍历实际的相机实例
             # 添加：首先判断录制资源是否释放，然后再上传
             while cam.outVedio_RGB is not None or cam.outVedio_Depth is not None:
                 time.sleep(0.05)
             
             if cam.full_color_path and os.path.exists(cam.full_color_path):
-                upload(UploadVideoParam(
+                sucess = upload(UploadVideoParam(
                         file_path=cam.full_color_path,
                         thId=self.thId,
                         videoType="rgb",
@@ -100,7 +101,7 @@ class CameraController:
 
                 #logger.info(f"color _upload_video_file {sn} at file path {cam.full_color_path} with file size: {os.path.getsize(cam.full_color_path)} bytes ")
             if cam.full_depth_path and os.path.exists(cam.full_depth_path):
-                upload(UploadVideoParam(
+                sucess = upload(UploadVideoParam(
                         file_path=cam.full_depth_path,
                         thId=self.thId,
                         videoType="depth",
@@ -110,7 +111,7 @@ class CameraController:
                 )
                 #logger.info(f"depth _upload_video_file {sn} at file path {cam.full_depth_path} with file size: {os.path.getsize(cam.full_depth_path)} bytes ")
             if cam.full_h5_path and os.path.exists(cam.full_h5_path):
-                upload(UploadVideoParam(
+                success = upload(UploadVideoParam(
                         file_path=cam.full_h5_path,
                         thId=self.thId,
                         videoType="depth", # this would be the prefix of the eventual file
@@ -120,7 +121,7 @@ class CameraController:
                 )
                 #logger.info(f"depth _upload_video_file {sn} at file path {cam.full_h5_path} with file size: {os.path.getsize(cam.full_h5_path)} bytes ")
             if cam.frame_metadata_path and os.path.exists(cam.frame_metadata_path):
-                upload(UploadVideoParam(
+                success = upload(UploadVideoParam(
                         file_path=cam.frame_metadata_path,
                         thId=self.thId,
                         videoType="frames", # this would be the prefix of the eventual file
@@ -130,7 +131,7 @@ class CameraController:
                 )
             
             if  cam.full_imu_path and os.path.exists(cam.full_imu_path):
-                upload(UploadVideoParam(
+                success = upload(UploadVideoParam(
                         file_path=cam.full_imu_path,
                         thId=self.thId,
                         videoType="imu", # this would be the prefix of the eventual file
@@ -138,6 +139,8 @@ class CameraController:
                         #perspective=cam.perspective
                     )
                 )
+            if success: 
+                file_confirm_nas(self.thId)
 
     def _initialize_cameras(self):
         """检测并初始化所有相机"""
@@ -248,7 +251,7 @@ class CameraController:
 
 
         @self.app.route('/video_feed_rgb/<sn>')
-        def video_feed_color(sn):
+        def video_feed_rgb(sn):
             """提供指定序列号相机的彩色视频流"""
             cam = self.cameras.get(sn)
             if cam and cam.running:
