@@ -89,7 +89,7 @@ def upload(videoparam :UploadVideoParam):
         upload_chunked_compatible(videoparam, CHUNK_UPLOAD, COMPATIBLE_CHECK_CHUNK, token) #upload_chunked_nas_pipeline
     '''
     # formatting the same as beijing
-    if file_size <= MAX_SIZE:
+    if file_size <= CHUNK_SIZE:
         logger.info(f"Uploading nas pipeline small file {videoparam.file_path} ({file_size} bytes)")
         return upload_single(videoparam, UPLOAD_URL, token)
         

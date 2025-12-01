@@ -22,6 +22,12 @@ from log import create_logger
 from utils import get_current_timestamp_ms
 from upload_data import upload, UploadVideoParam, file_confirm_nas
 
+'''
+import pyrealsense2 as rs
+
+context = rs.context()
+devices = context.query_devices()
+'''
 # 创建日志器
 logger = create_logger(__name__, "CameraAPI")
 # 全局响应工具实例
