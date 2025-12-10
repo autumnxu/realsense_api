@@ -5,6 +5,11 @@
     @desc: 数据采集平台数据传输服务 Python SDK 配置参数
     @date: 2025:08:22 14:23:05
 """
+
+import os
+from dataclasses import dataclass
+from typing import Optional
+
 BROKER = "192.168.10.60"
 BROKER_PORT = 1883
 QOS_1 = 1
