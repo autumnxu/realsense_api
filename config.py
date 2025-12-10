@@ -38,3 +38,100 @@ HEIGHT = 480
 MAX_RETRIES = 10
 RETRY_BACKOFF = 1.5
 # should be camera_controller_1 and /consumer/camera for the one camera one, camera_controller and /sys/camera for the 3 camera one
+
+
+
+def _get_env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.lower() in {"1", "true", "yes", "on"}
+
+
+def _get_env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value in (None, ""):
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
+
+
+def _get_env_float(name: str, default: float) -> float:
+    value = os.getenv(name)
+    if value in (None, ""):
+        return default
+    try:
+        return float(value)
+    except ValueError:
+        return default
+
+
+@dataclass
+class WVPConfig:
+    """WVP/ZLM """
+
+    enabled: bool = True
+    # REST 服务器地址
+    base_url: str = "http://192.168.10.60:8080"
+    username: str = ""
+    password: str = ""
+
+    # 流媒体服务器地址
+    stream_host: str = "192.168.10.60"
+    default_protocol: str = "rtmp"  # rtmp  rtsp
+    rtmp_port: int = 1935
+    rtsp_port: int = 554
+    app_prefix: str = "realsense"
+    stream_prefix: str = ""
+    push_key: str = ""
+    default_media_server_id: str = ""
+
+    ffmpeg_path: str = "C:\\app\\ffmpeg\\ffmpeg-2025-11-27-git-61b034a47c-full_build\\bin\\ffmpeg.exe"
+    reconnect_limit: int = 3
+    reconnect_delay: float = 3.0
+
+    # Redis
+    redis_host: str = "192.168.10.60"
+    redis_port: int = 6379
+    redis_db: int = 0
+    redis_password: Optional[str] = None
+    redis_tls: bool = False
+
+
+def load_wvp_config() -> WVPConfig:
+    """WVP 配置"""
+
+    cfg = WVPConfig()
+
+    cfg.enabled = _get_env_bool("DAP_WVP_ENABLED", cfg.enabled)
+    cfg.base_url = os.getenv("DAP_WVP_BASE_URL", cfg.base_url)
+    cfg.username = os.getenv("DAP_WVP_USERNAME", cfg.username)
+    cfg.password = os.getenv("DAP_WVP_PASSWORD", cfg.password)
+
+    cfg.stream_host = os.getenv("DAP_WVP_STREAM_HOST", cfg.stream_host)
+    cfg.default_protocol = os.getenv("DAP_WVP_PROTOCOL", cfg.default_protocol)
+    cfg.rtmp_port = _get_env_int("DAP_WVP_RTMP_PORT", cfg.rtmp_port)
+    cfg.rtsp_port = _get_env_int("DAP_WVP_RTSP_PORT", cfg.rtsp_port)
+    cfg.app_prefix = os.getenv("DAP_WVP_APP_PREFIX", cfg.app_prefix)
+    cfg.stream_prefix = os.getenv("DAP_WVP_STREAM_PREFIX", cfg.stream_prefix)
+    cfg.push_key = "3e80d1762a324d5b0ff636e0bd16f1e3"
+    cfg.default_media_server_id = os.getenv(
+        "DAP_WVP_MEDIA_SERVER_ID", cfg.default_media_server_id
+    )
+
+    cfg.ffmpeg_path = os.getenv("DAP_FFMPEG_PATH", cfg.ffmpeg_path)
+    cfg.reconnect_limit = _get_env_int("DAP_WVP_RECONNECT_LIMIT", cfg.reconnect_limit)
+    cfg.reconnect_delay = _get_env_float(
+        "DAP_WVP_RECONNECT_DELAY", cfg.reconnect_delay
+    )
+
+    cfg.redis_host = os.getenv("DAP_WVP_REDIS_HOST", cfg.redis_host)
+    cfg.redis_port = _get_env_int("DAP_WVP_REDIS_PORT", cfg.redis_port)
+    cfg.redis_db = _get_env_int("DAP_WVP_REDIS_DB", cfg.redis_db)
+    redis_password = os.getenv("DAP_WVP_REDIS_PASSWORD", cfg.redis_password or "")
+    cfg.redis_password = redis_password or None
+    cfg.redis_tls = _get_env_bool("DAP_WVP_REDIS_TLS", cfg.redis_tls)
+
+    return cfg
