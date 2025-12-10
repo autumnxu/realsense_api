@@ -15,11 +15,13 @@ import threading
 import time
 from utils import get_current_timestamp_ms
 from log import create_logger
-from config import HEIGHT, FPS, WIDTH
+from config import HEIGHT, FPS, WIDTH, load_wvp_config
 import h5py 
 import json
 import time
 from dataclasses import dataclass
+from wvp_push import build_push_url_for_serial
+from ffmpeg_publisher import FFmpegPublisher
 
 
 # 创建相机实例专用日志器
@@ -94,6 +96,19 @@ class CameraInstance:
 
         self.imu_current_file = None
         
+        self.wvp_config = load_wvp_config()
+        self.wvp_enabled = bool(self.wvp_config.enabled)
+        logger.info(f"WVP streaming enabled: {self.wvp_enabled} (host={self.wvp_config.stream_host}, protocol={self.wvp_config.default_protocol})")
+
+        self.wvp_app = None
+        self.wvp_stream = None
+        self.wvp_url = None
+        self._wvp_publisher = None
+        if self.wvp_enabled:
+            self.wvp_app, self.wvp_stream, self.wvp_url = build_push_url_for_serial(self.sn, config=self.wvp_config)
+            logger.info(f"WVP push URL prepared: {self.wvp_url}")
+
+
         # 统计信息
         self.frame_counts = {"rgb": 0, "depth": 0}
         
@@ -132,6 +147,12 @@ class CameraInstance:
             self.running = False
             return False
 
+    def _stop_wvp_stream(self):
+        if self._wvp_publisher:
+            self._wvp_publisher.stop()
+            self._wvp_publisher = None
+
+
     def stop_flow(self):
         """停止相机流"""
         if not self.running:
@@ -139,6 +160,7 @@ class CameraInstance:
             return
 
         logger.info(f"尝试停止相机 {self.sn} 流...")
+        self._stop_wvp_stream()
         self.running = False
         self.imu_thread_running = False
         
@@ -311,6 +333,29 @@ class CameraInstance:
                 self.imu_current_file = None
                 self.imu_has_written_record = False
 
+    def _publish_to_wvp(self, color_image):
+        if not self.wvp_enabled or color_image is None:
+            return
+        if not self.wvp_url:
+            return
+        if self._wvp_publisher is None:
+            height, width = color_image.shape[:2]
+            self._wvp_publisher = FFmpegPublisher(
+                url=self.wvp_url,
+                config=self.wvp_config,
+                width=width,
+                height=height,
+                fps=FPS,
+            )
+            self._wvp_publisher.start()
+        elif not self._wvp_publisher.active:
+            self._wvp_publisher.start()
+        try:
+            self._wvp_publisher.write_frame(color_image)
+        except Exception as exc:
+            logger.warning(f"Failed to push frame to WVP: {exc}")
+
+
     def _capture_loop(self):
         """捕获循环 - 核心处理逻辑"""
         logger.info(f"捕获线程 (SN: {self.sn}) 已启动")
@@ -342,7 +387,7 @@ class CameraInstance:
                 depth_timestamp_domain = str(depth_frame.get_frame_timestamp_domain()) if depth_frame else None # !!!!!!!
                 depth_frame_number = depth_frame.get_frame_number()
                 
-
+                self._publish_to_wvp(color_image)
                 # 更新Flask视频流队列
                 self._update_stream_queues(color_image, depth_colormap)
                 
