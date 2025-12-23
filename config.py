@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass
 from typing import Optional
 
-BROKER = "192.168.0.60"
+BROKER = "192.168.10.60"
 BROKER_PORT = 1883
 QOS_1 = 1
 QOS_2 = 2
@@ -21,7 +21,7 @@ COMMAND_TOPIC = f"{DEFAULT_TOPIC}/command"
 READY = "ready"
 CHUNK_SIZE = 10*1024*1024 # 10*1024*1024 per discussion on 11/3
 MAX_SIZE = 300*1024*1024 #300*1024*1024 # the max at java is 500 MB
-JAVA_IP = "192.168.0.60"
+JAVA_IP = "192.168.10.60"
 JAVA_PORT = "8086"
 LOGIN_USER = "admin"
 LOGIN_PASS = "admin"
@@ -79,12 +79,12 @@ class WVPConfig:
 
     enabled: bool = True
     # REST 服务器地址
-    base_url: str = "http://192.168.0.60:8080"
+    base_url: str = "http://192.168.10.60:8080"
     username: str = ""
     password: str = ""
 
     # 流媒体服务器地址
-    stream_host: str = "192.168.0.60"
+    stream_host: str = "192.168.10.60"
     default_protocol: str = "rtmp"  # rtmp  rtsp
     rtmp_port: int = 1935
     rtsp_port: int = 554
@@ -98,7 +98,7 @@ class WVPConfig:
     reconnect_delay: float = 3.0
 
     # Redis
-    redis_host: str = "192.168.0.60"
+    redis_host: str = "192.168.10.60"
     redis_port: int = 6379
     redis_db: int = 0
     redis_password: Optional[str] = None

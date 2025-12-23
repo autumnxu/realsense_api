@@ -105,7 +105,7 @@ class FFmpegPublisher:
                 command,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.STDOUT,
+                stderr=subprocess.PIPE, # STDOUT
             )
             self._restart_attempts = 0
         except FileNotFoundError:
